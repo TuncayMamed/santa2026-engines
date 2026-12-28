@@ -1,0 +1,57 @@
+name: debug-engines
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Inputs (Kaggle API)
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          MERGE_KERNEL: gamerdsinghvi/santa-2026-triwalk-live-annealing-lb-123-596
+        run: farm/fetch.sh data
+      - name: Probe one wj job end-to-end
+        run: |
+          python3 - <<'PYEOF'
+          import sys, json, subprocess
+          sys.path.insert(0, '.')
+          from farm.common import load_puzzles, replay, load_submission
+          from farm.engines import compile_engines, Engines
+          P = load_puzzles('data/puzzles.csv')
+          BEST = load_submission('data/base/submission.csv', P)
+          print('base loaded:', len(BEST), 'total:', sum(len(v) for v in BEST.values()))
+          bins = compile_engines()
+          print('compiled:', {k: bool(v) for k, v in bins.items()})
+          eng = Engines(P, replay, bins, print)
+          # bir orta-olculu puzzle sec
+          k = sorted(BEST, key=lambda x: abs(len(BEST[x]) - 120))[0]
+          prog = BEST[k]
+          print('probe puzzle:', k, 'len', len(prog), 'puzzle def:', P[k][2], 'regs', P[k][3])
+          # 1) wj_anneal — raw output capture
+          st, tg, L, R = P[k]
+          ts = sorted(set(tg))
+          tapes = [prog]
+          rows = ["%d %d %d 0 %d" % (L, R, 300, 12345), " ".join(map(str, (len(st), *st))),
+                  " ".join(map(str, (len(ts), *ts))), str(len(tapes))]
+          for t in tapes:
+              rows.append(str(len(t)))
+              rows += ["%s %d %d %d" % (op, x, y, d) for op, x, y, d in t]
+          inp = "1\n" + "\n".join(rows) + "\n"
+          print('=== wj_anneal input head:', inp[:200].replace(chr(10), ' | '))
+          r = subprocess.run([bins['wj_anneal']], input=inp, capture_output=True, text=True, timeout=120)
+          print('=== wj_anneal rc:', r.returncode, 'stderr:', r.stderr[:200])
+          print('=== wj_anneal stdout len:', len(r.stdout), 'lines:', len(r.stdout.splitlines()))
+          print('=== stdout head:', r.stdout[:300])
+          # 2) parse kimi
+          progs = eng.wj('wj_anneal', k, 300, 12345, tapes, timeout=120)
+          print('=== eng.wj parsed valid progs:', len(progs), 'lens:', [len(p) for p in progs[:3]])
+          # 3) ak probe
+          progs2 = eng.ak('ak_frontier', k, '8 4200 9 10 9 777 1500', 777, timeout=120)
+          print('=== eng.ak parsed valid progs:', len(progs2), 'lens:', [len(p) for p in progs2[:3]])
+          print('=== DONE')
+          PYEOF
