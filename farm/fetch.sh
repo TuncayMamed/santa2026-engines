@@ -6,9 +6,10 @@ set -euo pipefail
 DEST="${1:-data}"
 mkdir -p "$DEST/base" "$HOME/.kaggle"
 if [[ -n "${KAGGLE_API_TOKEN:-}" ]]; then
-  if [[ "$KAGGLE_API_TOKEN" == \{* ]]; then printf '%s' "$KAGGLE_API_TOKEN" > "$HOME/.kaggle/kaggle.json"
+  if [[ "$KAGGLE_API_TOKEN" == KGAT_* ]]; then printf '%s' "$KAGGLE_API_TOKEN" > "$HOME/.kaggle/access_token"
+  elif [[ "$KAGGLE_API_TOKEN" == \{* ]]; then printf '%s' "$KAGGLE_API_TOKEN" > "$HOME/.kaggle/kaggle.json"
   else IFS=: read -r u k <<< "$KAGGLE_API_TOKEN"; printf '{"username":"%s","key":"%s"}\n' "$u" "$k" > "$HOME/.kaggle/kaggle.json"; fi
-  chmod 600 "$HOME/.kaggle/kaggle.json"
+  chmod 600 "$HOME/.kaggle/kaggle.json" "$HOME/.kaggle/access_token" 2>/dev/null || true
 fi
 python3 -m pip install -q --disable-pip-version-check kaggle >/dev/null
 K="python3 -m kaggle"
