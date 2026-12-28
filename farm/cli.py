@@ -99,6 +99,13 @@ def main():
             if recent and older and min(recent) < min(older):
                 hot.append(row[0])
     hot = [k for k in dict.fromkeys(hot) if k in BEST]
+    if a.focus and os.path.exists(a.focus) and hot:
+        # proven-gap həmişə daxildir — cuts/lens olsa da (frontier intel-in ən güclü siqnalı)
+        for ln in open(a.focus, encoding="utf-8-sig"):
+            pid = ln.strip().split(",")[0]
+            if pid in BEST and pid not in hot:
+                hot.append(pid)
+        log("focus merged: %d total hot" % len(hot))
     if not hot and a.focus and os.path.exists(a.focus):
         for ln in open(a.focus, encoding="utf-8-sig"):
             pid = ln.strip().split(",")[0]
@@ -112,6 +119,17 @@ def main():
         raise SystemExit("engine compile failed: %s" % [k for k, v in bins.items() if v is None])
     rnd = random.Random(a.seed)
     FOUND, ARCH, IMPR = {}, {k: set() for k in P}, []
+    import threading as _th
+    ACCEPT_LOCK = _th.Lock()
+
+    def flush_improvements():
+        # her win-den sonra derhal diske yaz — timeout/crash neticeleri itirmesin
+        try:
+            with gzip.open(os.path.join(a.out, "improvements.jsonl.gz"), "wt", encoding="utf-8") as f:
+                for kk, pp in FOUND.items():
+                    f.write(json.dumps({"k": kk, "len": len(pp), "p": pp}, separators=(",", ":")) + "\n")
+        except Exception:
+            pass
     KNOWN = {k: {json.dumps(p, separators=(",", ":")) for p in [BEST[k]] + SEEDS[k]} for k in P}
 
     class E(Engines):
@@ -126,17 +144,19 @@ def main():
             n = replay(P[k], prog)
             if n is None:
                 continue
-            cur = FOUND.get(k, BEST[k])
-            if n < len(cur):
-                FOUND[k] = prog
-                IMPR.append((k, tag, len(BEST[k]), n))
-                gain += len(cur) - n
-                log("IMPROVED %s %d -> %d by %s" % (k, len(BEST[k]), n, tag))
-            elif n <= len(cur) + 2:
-                key = json.dumps(prog, separators=(",", ":"))
-                if key not in KNOWN[k]:
-                    KNOWN[k].add(key)
-                    ARCH[k].add(key)
+            with ACCEPT_LOCK:
+                cur = FOUND.get(k, BEST[k])
+                if n < len(cur):
+                    FOUND[k] = prog
+                    IMPR.append((k, tag, len(BEST[k]), n))
+                    gain += len(cur) - n
+                    log("IMPROVED %s %d -> %d by %s" % (k, len(BEST[k]), n, tag))
+                    flush_improvements()
+                elif n <= len(cur) + 2:
+                    key = json.dumps(prog, separators=(",", ":"))
+                    if key not in KNOWN[k]:
+                        KNOWN[k].add(key)
+                        ARCH[k].add(key)
         return gain
 
     def key(p):
@@ -175,6 +195,10 @@ def main():
     def vsa4_job(k, budget, rep):
         """vsa4-deep: verified chain (vsa4 -> vsa_sched -> R-lines). Long contiguous annealing —
         evidence: wins need multi-core-hour sustained runs per puzzle."""
+        budget = min(budget, DEADLINE - time.time() - 240)
+        if budget < 600:
+            log("vsa4 %s rep%d skipped: only %.0fs left" % (k, rep, budget))
+            return
         st, tg, L, R = P[k]
         prog = FOUND.get(k, BEST[k])
         toks = ['P', k, len(st), *st, len(set(tg)), *sorted(set(tg)), L, R, len(prog)]
@@ -230,7 +254,10 @@ def main():
                 pr.append([s[0], int(s[1]), int(s[2]), int(s[3])])
             if ok and len(pr) == n:
                 progs.append(pr)
-        log("vsa4 %s rep%d done: %d R-lines, rc=%s" % (k, rep, len(progs), r.returncode))
+        log("vsa4 %s rep%d done: %d R-lines, rc=%s err=%s" % (
+            k, rep, len(progs), r.returncode, (r.stderr or '').strip()[-100:]))
+        if r.returncode != 0:
+            eng.stats["fail"] += 1
         accept(k, progs, 'vsa4')
 
 

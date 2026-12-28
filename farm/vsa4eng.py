@@ -64,7 +64,8 @@ def main():
     vsa4 = str(W / 'vsa4')
     vsa_sched = str(W / 'vsa_sched')
     if not (os.path.exists(vsa4) and os.path.exists(vsa_sched)):
-        return  # compile fail — silent, boot log deyəcək
+        print(f'vsa4eng: BINARY MISSING in {W}', file=sys.stderr, flush=True)
+        sys.exit(1)
 
     tgts = sorted(set(targets))
     use_px = 0.12 if donors else 0.0
@@ -81,11 +82,11 @@ def main():
     roundi = 0
     # budget-aware escalating rounds: annealer uzun kontinual run istəyir (12s cap ölümcül idi)
     if T >= 1200:
-        plan = [T / 8.0, T / 6.0, T / 4.0]
+        plan = [T * 0.44, T * 0.44]   # 2 uzun kontinual anneal — qısa roundlar annealing-i öldürür
     elif T >= 300:
-        plan = [T / 6.0, T / 5.0, T / 4.0]
+        plan = [T / 3.0, T / 3.0]
     else:
-        plan = [max(20.0, T / 4.0)]
+        plan = [max(20.0, T / 2.0)]
     def next_secs(ri):
         if ri <= len(plan):
             return plan[ri - 1]
@@ -97,19 +98,25 @@ def main():
         if secs < 15 and roundi > len(plan):
             break
         grid = [('1.2','0.05','0.60'), ('1.6','0.02','0.55'), ('0.9','0.08','0.65')]
-        hi, lo, rb = grid[(roundi - 1) % 3]
+        hi, lo, rb = grid[(roundi - 1 + seed) % 3]
         if roundi % 4 == 0:
             hi, lo, rb = '1.4', '0.01', '0.55'
         cmd = [vsa4, f'{secs:.1f}', str(seed + roundi * 97), hi, lo, rb, str(best_n), '10']
         if donors:
             cmd.append(str(use_px))
+        # vsa4 CPU-time ölçür, biz wall-clock öldürürük — yüklü runner-də böyük slack lazımdır
         try:
             r = subprocess.run(cmd, input=inp, text=True, capture_output=True,
-                               env=env, timeout=secs + 30)
+                               env=env, timeout=secs * 1.5 + 60)
+            out_txt = r.stdout or ''
+        except subprocess.TimeoutExpired as te:
+            out_txt = te.stdout or ''
+            if isinstance(out_txt, bytes):
+                out_txt = out_txt.decode('utf-8', 'replace')
         except Exception:
             break
         improved = False
-        for ln in (r.stdout or '').splitlines():
+        for ln in out_txt.splitlines():
             if not ln.startswith('V '):
                 continue
             pts = ln.split()
