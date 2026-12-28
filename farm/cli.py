@@ -21,6 +21,7 @@ import gzip
 import json
 import os
 import random
+import subprocess
 import sys
 import time
 
@@ -271,7 +272,7 @@ def main():
         order = order[si::sn]
     concentrate = bool(hot) and si is not None and si < CONCENTRATE_SLICES
     if concentrate:
-        order = hot[si::CONCENTRATE_SLICES] or list(hot)
+        order = hot[si::min(sn or CONCENTRATE_SLICES, CONCENTRATE_SLICES)] or list(hot)
         log("CONCENTRATE mode: slice %d vsa4-deep on %d/%d hot/proven-gap puzzles" % (si, len(order), len(hot)))
     else:
         log("scan mode: breadth slice %d puzzles" % len(order))
