@@ -98,10 +98,10 @@ class Engines:
         ts = sorted(set(tg))
         text = "\n".join(["%s %d %d %d %d" % (k, L, len(st), len(ts), len(prog)), " ".join(map(str, st)), " ".join(map(str, ts))]
                          + ["%s %d %d %d" % (op, x, y, d) for op, x, y, d in prog]) + "\n"
-        self.stats["done"] += 1
         try:
             out = subprocess.run([self.bins[name]] + setting.format(salt=salt).split(), input=text, capture_output=True,
                                  text=True, timeout=timeout).stdout
+            self.stats["done"] += 1
         except subprocess.TimeoutExpired:
             self.stats["fail"] += 1
             return []

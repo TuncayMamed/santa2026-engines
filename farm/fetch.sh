@@ -15,6 +15,8 @@ python3 -m pip install -q --disable-pip-version-check kaggle >/dev/null
 K="python3 -m kaggle"
 $K competitions download -c santa-2026 -f puzzles.csv -p "$DEST" --unzip
 $K kernels output "${MERGE_KERNEL:-alfredchaos/santa-merge-123-775-verified-exact-lab}" -p "$DEST/base"      # submission.csv + seeds.jsonl.gz
+$K datasets download georgymamarin/santa-2026-two-program-lineages -f bank.csv -p "$DEST" --unzip && mv "$DEST/bank.csv" "$DEST/geo_bank.csv" || echo "geo bank missing, seeds skipped"
+python3 -m farm.make_seeds "$DEST" 2>/dev/null || echo "seed build skipped"
 $K datasets download goodpjw2008/santa-2026-dag-lns-programs -f cuts.csv -p "$DEST" --unzip || echo "optional cuts missing, continuing"
 $K datasets download goodpjw2008/santa-2026-dag-lns-programs -f lens_history.csv -p "$DEST" --unzip || echo "optional dataset missing, continuing"
 ls -la "$DEST" "$DEST/base"

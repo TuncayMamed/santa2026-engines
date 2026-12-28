@@ -31,6 +31,7 @@ from farm.engines import Engines, compile_engines, AK_SETTINGS, SEEDED  # noqa: 
 WJ_SEED_SLACK = 3
 FRESH_ROUNDS, BREADTH_ROUNDS, DEEP_ROUNDS = 3000, 4000, 20000
 FRESH_WJ_CAP, TILE, DEEP_N = 30, 40, 10
+CONCENTRATE_SLICES = 16  # slices below this focus all effort on hot/proven-gap puzzles
 
 
 def main():
@@ -130,7 +131,7 @@ def main():
                 IMPR.append((k, tag, len(BEST[k]), n))
                 gain += len(cur) - n
                 log("IMPROVED %s %d -> %d by %s" % (k, len(BEST[k]), n, tag))
-            elif n <= len(BEST[k]) + 2:
+            elif n <= len(cur) + 2:
                 key = json.dumps(prog, separators=(",", ":"))
                 if key not in KNOWN[k]:
                     KNOWN[k].add(key)
@@ -176,24 +177,35 @@ def main():
     if a.slice != "all":
         si, sn = (int(x) for x in a.slice.split("/"))
         order = order[si::sn]
-    log("breadth slice: %d puzzles" % len(order))
-    fresh_pass("A")
+    concentrate = bool(hot) and si is not None and si < CONCENTRATE_SLICES
+    if concentrate:
+        order = list(hot)
+        log("CONCENTRATE mode: slice %d focuses on %d hot/proven-gap puzzles" % (si, len(order)))
+    else:
+        log("scan mode: breadth slice %d puzzles" % len(order))
+    if not concentrate:
+        fresh_pass("A")
     cycle = 0
     while time.time() < DEADLINE:
         for i in range(0, len(order), TILE):
             if time.time() > DEADLINE:
                 break
             sl = order[i:i + TILE]
-            jobs = [(lambda e=e, k=k, fa=(i // TILE) % 2 == 1: ak_job(e, k, fa)) for e in AK_SETTINGS for k in sl]
-            jobs += [(lambda n=n, k=k, r=r: wj_job(n, k, BREADTH_ROUNDS, r % 2 == 0 or n == "wj_anneal_diverse"))
-                     for n in SEEDED for r in range(2) for k in sl]
-            jobs += [(lambda k=k: wj_job("wj_anneal", k, 1500, False)) for k in sl]
-            jobs += [(lambda k=k: wj_job("wj_compact_rotate", k, 600, False)) for k in sl]
+            if concentrate:
+                jobs = [(lambda k=k, v=v: wj_job("wj_incremental_seeded", k, DEEP_ROUNDS, v)) for k in sl for v in (True, False)]
+                jobs += [(lambda n=n, k=k: wj_job(n, k, DEEP_ROUNDS, True)) for n in ("wj_anneal_seeded", "wj_anneal_diverse") for k in sl]
+                jobs += [(lambda e=e, k=k: ak_job(e, k, True)) for e in AK_SETTINGS for k in sl]
+            else:
+                jobs = [(lambda e=e, k=k, fa=(i // TILE) % 2 == 1: ak_job(e, k, fa)) for e in AK_SETTINGS for k in sl]
+                jobs += [(lambda n=n, k=k, r=r: wj_job(n, k, BREADTH_ROUNDS, r % 2 == 0 or n == "wj_anneal_diverse"))
+                         for n in SEEDED for r in range(2) for k in sl]
+                jobs += [(lambda k=k: wj_job("wj_anneal", k, 1500, False)) for k in sl]
+                jobs += [(lambda k=k: wj_job("wj_compact_rotate", k, 600, False)) for k in sl]
             eng.run(jobs, DEADLINE)
             log("breadth tile %d (%d-%d): %s | improved %d" % (cycle * 1000 + i // TILE, i, i + len(sl), eng.stats, len(FOUND)))
             if time.time() > DEADLINE:
                 break
-        if si in (None, 0) and hot:
+        if hot and not concentrate and si in (None, 0):
             deep = hot[:DEEP_N]
             jobs = [(lambda n=n, k=k: wj_job(n, k, DEEP_ROUNDS, True)) for n in ("wj_anneal_diverse", "wj_anneal_seeded") for k in deep]
             eng.run(jobs, DEADLINE)
