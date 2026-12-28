@@ -39,6 +39,7 @@ def main():
     ap.add_argument("--base", required=True, help="id,program CSV with the current best programs")
     ap.add_argument("--seeds", default="", help="jsonl.gz seed bank: {k, len, src, p}")
     ap.add_argument("--cuts", default="", help="program pool cuts.csv (id, day, len0, len1, ...)")
+    ap.add_argument("--focus", default="", help="puzzle ids file: fallback hot list when no cuts/lens data")
     ap.add_argument("--lens", default="", help="program pool lens_history.csv (per-day best lengths)")
     ap.add_argument("--minutes", type=float, default=180)
     ap.add_argument("--seed", type=int, default=1)
@@ -96,6 +97,12 @@ def main():
             if recent and older and min(recent) < min(older):
                 hot.append(row[0])
     hot = [k for k in dict.fromkeys(hot) if k in BEST]
+    if not hot and a.focus and os.path.exists(a.focus):
+        for ln in open(a.focus, encoding="utf-8-sig"):
+            pid = ln.strip().split(",")[0]
+            if pid in BEST and pid not in hot:
+                hot.append(pid)
+        log("focus fallback: %d proven-gap puzzles" % len(hot))
     log("hot puzzles: %d" % len(hot))
     # ---- engines
     bins = compile_engines()

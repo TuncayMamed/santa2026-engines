@@ -54,7 +54,7 @@ jobs:
         run: |
           g++ --version | head -1; nproc
           python3 -m farm.cli --puzzles data/puzzles.csv --base data/base/submission.csv --seeds data/base/seeds.jsonl.gz \
-            --cuts data/cuts.csv --lens data/lens_history.csv --minutes "$MINUTES" --seed $((SEED * 1000 + ${{ matrix.slice }})) \
+            --cuts data/cuts.csv --lens data/lens_history.csv --focus data/focus.txt --minutes "$MINUTES" --seed $((SEED * 1000 + ${{ matrix.slice }})) \
             --slice "${{ matrix.slice }}/${{ inputs.slices }}" --out out
       - name: Upload
         if: always()
