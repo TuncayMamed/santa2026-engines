@@ -29,6 +29,8 @@ WJ = {"wj_anneal_diverse": "third_party/hansen_wang/anneal_diverse.cpp",  # Wang
       "wj_compact_rotate": "third_party/wangjakie_strategies/compact_rotate.cpp"}
 AK = {"ak_frontier": "third_party/atakan_optimizers/elf_multiplier_frontier.cpp",
       "ak_closure": "third_party/atakan_optimizers/elf_interface_closure.cpp"}
+VSA = {"vsa4": "third_party/vsa/vsa4.cpp",
+     "vsa_sched": "third_party/vsa/vsa_sched.cpp"}
 AK_SETTINGS = {"ak_frontier": ["8 4200 9 10 9 {salt} 1500", "14 8000 12 13 9 {salt} 3000", "8 4200 9 10 13 {salt} 1500"],
                "ak_closure": ["90 26 7 {salt} 4150", "92 32 4 {salt} 5250", "100 28 9 {salt} 4950"]}
 SEEDED = ("wj_anneal_diverse", "wj_anneal_seeded", "wj_incremental_seeded")
@@ -38,7 +40,7 @@ def compile_engines(bindir="/tmp/farm-bin"):
     """g++ -O3 all engines; returns {name: exe or None}."""
     os.makedirs(bindir, exist_ok=True)
     out = {}
-    for group in (WJ, AK):
+    for group in (WJ, AK, VSA):
         for name, rel in group.items():
             src = os.path.join(ROOT, rel)
             exe = os.path.join(bindir, name)
@@ -55,6 +57,7 @@ def compile_engines(bindir="/tmp/farm-bin"):
                 out[name] = None
             else:
                 out[name] = exe
+    out['_bindir'] = bindir
     return out
 
 

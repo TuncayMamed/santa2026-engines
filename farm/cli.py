@@ -141,6 +141,98 @@ def main():
     def key(p):
         return json.dumps(p, separators=(",", ":"))
 
+    VSA_DIR = os.path.dirname(os.path.abspath(__file__))
+
+    def collect_vals(k, prog):
+        """programın bütün intermediate nəticələri (donor extraction) — referee semantikası ilə"""
+        st, tg, L, R = P[k]
+        regs = list(st) + [None] * (R - len(st))
+        out = []
+        for ins in prog:
+            op, i, j, d = ins
+            a, b = regs[i], regs[j]
+            if a is None or b is None:
+                return out
+            if op == "+":
+                v = a + b
+            elif op == "-":
+                v = a - b
+            elif op == "*":
+                v = a * b
+            elif op == "/":
+                if b == 0 or a % b:
+                    return out
+                v = a // b
+            else:
+                return out
+            if not 1 <= v <= L:
+                return out
+            regs[d] = v
+            out.append(v)
+        return out
+
+    def vsa4_job(k, budget, rep):
+        """vsa4-deep: verified chain (vsa4 -> vsa_sched -> R-lines). Long contiguous annealing —
+        evidence: wins need multi-core-hour sustained runs per puzzle."""
+        st, tg, L, R = P[k]
+        prog = FOUND.get(k, BEST[k])
+        toks = ['P', k, len(st), *st, len(set(tg)), *sorted(set(tg)), L, R, len(prog)]
+        for ins in prog:
+            toks.extend([ins[0], ins[1], ins[2], ins[3]])
+
+        donors = []
+        seen = set(st) | set(tg)
+        for sp in SEEDS.get(k, [])[:6]:
+            for v in collect_vals(k, sp):
+                if v not in seen and 1 <= v <= L:
+                    donors.append(v)
+                    seen.add(v)
+        donors = donors[:400]
+        if donors:
+            toks.extend(['D', len(donors), *donors])
+        inp = ' '.join(map(str, toks)) + '\n'
+        try:
+            r = subprocess.run([sys.executable, os.path.join(VSA_DIR, 'vsa4eng.py'), str(int(budget)),
+                                str(rnd.randrange(1, 2**31)), bins['_bindir']],
+                               input=inp, capture_output=True, text=True, timeout=budget + 120)
+        except subprocess.TimeoutExpired:
+            eng.stats["fail"] += 1
+            return
+        except Exception as e:
+            eng.stats["fail"] += 1
+            log("vsa4 %s rep%d err: %s" % (k, rep, str(e)[:120]))
+            return
+        out = r.stdout or ''
+        lines = out.splitlines()
+        i = 0
+        progs = []
+        while i < len(lines):
+            t = lines[i].split()
+            i += 1
+            if len(t) < 4 or t[0] != 'R' or t[1] != k:
+                continue
+            try:
+                n = int(t[3])
+            except ValueError:
+                continue
+            pr = []
+            ok = True
+            for _ in range(n):
+                if i >= len(lines):
+                    ok = False
+                    break
+                s = lines[i].split()
+                i += 1
+                if len(s) < 4:
+                    ok = False
+                    break
+                pr.append([s[0], int(s[1]), int(s[2]), int(s[3])])
+            if ok and len(pr) == n:
+                progs.append(pr)
+        log("vsa4 %s rep%d done: %d R-lines, rc=%s" % (k, rep, len(progs), r.returncode))
+        accept(k, progs, 'vsa4')
+
+
     def alt_seeds(k):
         bk = key(BEST[k])
         c = [p for p in SEEDS[k] if len(p) <= len(BEST[k]) + WJ_SEED_SLACK and key(p) != bk]
@@ -179,8 +271,8 @@ def main():
         order = order[si::sn]
     concentrate = bool(hot) and si is not None and si < CONCENTRATE_SLICES
     if concentrate:
-        order = list(hot)
-        log("CONCENTRATE mode: slice %d focuses on %d hot/proven-gap puzzles" % (si, len(order)))
+        order = hot[si::CONCENTRATE_SLICES] or list(hot)
+        log("CONCENTRATE mode: slice %d vsa4-deep on %d/%d hot/proven-gap puzzles" % (si, len(order), len(hot)))
     else:
         log("scan mode: breadth slice %d puzzles" % len(order))
     if not concentrate:
@@ -192,9 +284,10 @@ def main():
                 break
             sl = order[i:i + TILE]
             if concentrate:
-                jobs = [(lambda k=k, v=v: wj_job("wj_incremental_seeded", k, DEEP_ROUNDS, v)) for k in sl for v in (True, False)]
-                jobs += [(lambda n=n, k=k: wj_job(n, k, DEEP_ROUNDS, True)) for n in ("wj_anneal_seeded", "wj_anneal_diverse") for k in sl]
-                jobs += [(lambda e=e, k=k: ak_job(e, k, True)) for e in AK_SETTINGS for k in sl]
+                # vsa4-deep all-in: 30k+ wj/ak job null verib (frontier ölü) — sübutlu engine-ə
+                # evidence-based büdcə: puzzle başına multi-core-hour sustained annealing
+                VSA_DEEP_T = 70 * 60
+                jobs = [(lambda k=k, rep=rep: vsa4_job(k, VSA_DEEP_T, rep)) for k in sl for rep in range(4)]
             else:
                 jobs = [(lambda e=e, k=k, fa=(i // TILE) % 2 == 1: ak_job(e, k, fa)) for e in AK_SETTINGS for k in sl]
                 jobs += [(lambda n=n, k=k, r=r: wj_job(n, k, BREADTH_ROUNDS, r % 2 == 0 or n == "wj_anneal_diverse"))
