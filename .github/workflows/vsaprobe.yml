@@ -1,0 +1,61 @@
+name: vsa-probe
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Inputs (Kaggle API)
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          MERGE_KERNEL: gamerdsinghvi/santa-2026-triwalk-live-annealing-lb-123-596
+        run: farm/fetch.sh data
+      - name: Compile vsa4 exactly as kernel does
+        run: |
+          g++ -O3 -std=c++20 -Wno-unused-result -DWW=4 third_party/vsa.cpp -o /tmp/vsa4 2>/tmp/vsa4_err.txt; echo "vsa4 rc=$?"
+          g++ -O3 -std=c++20 -Wno-unused-result third_party/vsa_sched.cpp -o /tmp/vsa_sched 2>/tmp/sched_err.txt; echo "sched rc=$?"
+          echo "--- vsa4 errors:"; head -30 /tmp/vsa4_err.txt
+          echo "--- sched errors:"; head -10 /tmp/sched_err.txt
+          ls -la /tmp/vsa4 /tmp/vsa_sched 2>/dev/null
+      - name: Run one vsa4 task end-to-end
+        run: |
+          cp third_party/vsa4eng.py /tmp/vsa4eng.py
+          python3 - <<'PYEOF'
+          import sys, subprocess, os, json
+          sys.path.insert(0,'.')
+          from farm.common import load_puzzles, replay, load_submission
+          P=load_puzzles('data/puzzles.csv')
+          BEST=load_submission('data/base/submission.csv',P)
+          os.makedirs('/tmp/vsaw',exist_ok=True)
+          # puzzle sec — proven-gap-dan biri yox, adi orta puzzle
+          k=sorted(BEST,key=lambda x: abs(len(BEST[x])-130))[0]
+          print('probe puzzle:',k,'len',len(BEST[k]))
+          # vsa4eng.py interface: [python, vsa4eng.py, T, salt, W] + stdin V-lines
+          # əvvəl driver-in nə gözlədiyini oxu
+          src=open('/tmp/vsa4eng.py').read()
+          print('driver head:', src[:400])
+          PYEOF
+      - name: vsa4 smoke — binary direct stdin test
+        run: |
+          python3 - <<'PYEOF'
+          import subprocess, sys
+          sys.path.insert(0,'.')
+          from farm.common import load_puzzles, replay, load_submission
+          P=load_puzzles('data/puzzles.csv')
+          BEST=load_submission('data/base/submission.csv',P)
+          k=sorted(BEST,key=lambda x: abs(len(BEST[x])-130))[0]
+          st,tg,L,R=P[k]
+          prog=BEST[k]
+          ts=sorted(set(tg))
+          # vsa4 stdin protokolu driver-dən: əvvəl vsa4eng.py-nin nə yazdığına bax
+          src=open('/tmp/vsa4eng.py').read()
+          import re
+          m=re.search(r'def main|stdin|V |R |lines',src)
+          print('driver len',len(src))
+          print(src[400:1600])
+          PYEOF
