@@ -50,6 +50,16 @@ def main():
     ap.add_argument("--out", default="out")
     ap.add_argument("--hot-days", type=int, default=3)
     a = ap.parse_args()
+    # vsa5 experiment: slices >= CONCENTRATE_SLICES were scan-mode on proven-dead
+    # engines (0 wins in 60k+ jobs). Reallocate them to the vsa5 deep-LNS engine.
+    try:
+        _si = int(str(a.slice).split('/')[0])
+    except Exception:
+        _si = -1
+    if '/' in str(a.slice) and _si >= CONCENTRATE_SLICES:
+        print(f'[dispatch] slice {_si} -> vsa5 experimental engine', flush=True)
+        from farm import cli5
+        raise SystemExit(cli5.main())
     os.makedirs(a.out, exist_ok=True)
     T0 = time.time()
     DEADLINE = T0 + a.minutes * 60
