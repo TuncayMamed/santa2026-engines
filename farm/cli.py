@@ -61,8 +61,10 @@ def main():
         from farm import cli5
         raise SystemExit(cli5.main())
     if '/' in str(a.slice) and 16 <= _si < 18:
-        print(f'[dispatch] slice {_si} -> vsa5-opus engine via cli4 path', flush=True)
-        os.environ['VSA_ENG_FILE'] = 'vsa5eng_opus.py'
+        # v2 hybrid orchestrators: 16=opus (streaming Popen), 17=gemini (batch subprocess)
+        eng = 'vsa5v2_opus.py' if _si == 16 else 'vsa5v2_gemini.py'
+        print(f'[dispatch] slice {_si} -> v2 hybrid engine {eng} via cli4 path', flush=True)
+        os.environ['VSA_ENG_FILE'] = eng
     os.makedirs(a.out, exist_ok=True)
     T0 = time.time()
     DEADLINE = T0 + a.minutes * 60
