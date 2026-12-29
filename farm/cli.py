@@ -62,7 +62,7 @@ def main():
         raise SystemExit(cli5.main())
     if '/' in str(a.slice) and 16 <= _si < 18:
         print(f'[dispatch] slice {_si} -> vsa5-opus engine via cli4 path', flush=True)
-        os.environ['VSA_ENG_FILE'] = 'vsa5opuseng.py'
+        os.environ['VSA_ENG_FILE'] = 'vsa5eng_opus.py'
     os.makedirs(a.out, exist_ok=True)
     T0 = time.time()
     DEADLINE = T0 + a.minutes * 60
