@@ -206,6 +206,8 @@ def main():
             out.append(v)
         return out
 
+    OPUS_ELITES = {}
+
     def vsa4_job(k, budget, rep):
         """vsa4-deep: verified chain (vsa4 -> vsa_sched -> R-lines). Long contiguous annealing —
         evidence: wins need multi-core-hour sustained runs per puzzle."""
@@ -229,6 +231,14 @@ def main():
         donors = donors[:400]
         if donors:
             toks.extend(['D', len(donors), *donors])
+        # opus chaining: əvvəlki rep-lərin elite-lərini E-block ilə ötür (yalnız opus engine)
+        if os.environ.get('VSA_ENG_FILE') and OPUS_ELITES.get(k):
+            els = OPUS_ELITES[k][:6]
+            toks.extend(['E', len(els)])
+            for ep in els:
+                toks.append(len(ep))
+                for ein in ep:
+                    toks.extend([ein[0], ein[1], ein[2], ein[3]])
         inp = ' '.join(map(str, toks)) + '\n'
         cmd = [sys.executable, os.path.join(VSA_DIR, os.environ.get('VSA_ENG_FILE', 'vsa4eng.py')), str(int(budget)),
                str(rnd.randrange(1, 2**31)), bins['_bindir']]
@@ -271,6 +281,41 @@ def main():
                 pr.append([s[0], int(s[1]), int(s[2]), int(s[3])])
             if ok and len(pr) == n:
                 progs.append(pr)
+        # opus chaining: A-line elite-lərini yığ (A pid len + len proqram sətri)
+        if os.environ.get('VSA_ENG_FILE'):
+            i2 = 0
+            while i2 < len(lines):
+                t2 = lines[i2].split()
+                i2 += 1
+                if len(t2) < 3 or t2[0] != 'A' or t2[1] != k:
+                    continue
+                try:
+                    an = int(t2[2])
+                except ValueError:
+                    continue
+                ap = []
+                aok = True
+                for _ in range(an):
+                    if i2 >= len(lines):
+                        aok = False
+                        break
+                    s2 = lines[i2].split()
+                    i2 += 1
+                    if len(s2) < 4:
+                        aok = False
+                        break
+                    try:
+                        ap.append([s2[0], int(s2[1]), int(s2[2]), int(s2[3])])
+                    except ValueError:
+                        aok = False
+                        break
+                if aok and len(ap) == an:
+                    cur = OPUS_ELITES.setdefault(k, [])
+                    sig = str(ap)[:400]
+                    if all(str(x)[:400] != sig for x in cur):
+                        cur.append(ap)
+                        cur.sort(key=len)
+                        del cur[6:]
         for bl in lines:
             bt = bl.split()
             if len(bt) == 5 and bt[0] == 'B' and bt[1] == k:
