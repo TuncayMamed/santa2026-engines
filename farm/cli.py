@@ -33,7 +33,7 @@ from farm.engines import Engines, compile_engines, AK_SETTINGS, SEEDED  # noqa: 
 WJ_SEED_SLACK = 3
 FRESH_ROUNDS, BREADTH_ROUNDS, DEEP_ROUNDS = 3000, 4000, 20000
 FRESH_WJ_CAP, TILE, DEEP_N = 30, 40, 10
-CONCENTRATE_SLICES = 16  # slices below this focus all effort on hot/proven-gap puzzles
+CONCENTRATE_SLICES = 18  # slices below this focus all effort on hot/proven-gap puzzles (16-17: vsa5-opus engine experiment)
 
 
 def main():
@@ -56,10 +56,13 @@ def main():
         _si = int(str(a.slice).split('/')[0])
     except Exception:
         _si = -1
-    if '/' in str(a.slice) and _si >= CONCENTRATE_SLICES:
-        print(f'[dispatch] slice {_si} -> vsa5 experimental engine', flush=True)
+    if '/' in str(a.slice) and _si >= 18:
+        print(f'[dispatch] slice {_si} -> vsa5-astra experimental engine', flush=True)
         from farm import cli5
         raise SystemExit(cli5.main())
+    if '/' in str(a.slice) and 16 <= _si < 18:
+        print(f'[dispatch] slice {_si} -> vsa5-opus engine via cli4 path', flush=True)
+        os.environ['VSA_ENG_FILE'] = 'vsa5opuseng.py'
     os.makedirs(a.out, exist_ok=True)
     T0 = time.time()
     DEADLINE = T0 + a.minutes * 60
@@ -227,7 +230,7 @@ def main():
         if donors:
             toks.extend(['D', len(donors), *donors])
         inp = ' '.join(map(str, toks)) + '\n'
-        cmd = [sys.executable, os.path.join(VSA_DIR, 'vsa4eng.py'), str(int(budget)),
+        cmd = [sys.executable, os.path.join(VSA_DIR, os.environ.get('VSA_ENG_FILE', 'vsa4eng.py')), str(int(budget)),
                str(rnd.randrange(1, 2**31)), bins['_bindir']]
         if ONE_LONG['v']:
             cmd.append('1long')
