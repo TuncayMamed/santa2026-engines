@@ -13,10 +13,17 @@ if [[ -n "${KAGGLE_API_TOKEN:-}" ]]; then
 fi
 python3 -m pip install -q --disable-pip-version-check kaggle >/dev/null
 K="python3 -m kaggle"
-$K competitions download -c santa-2026 -f puzzles.csv -p "$DEST" --unzip
-$K kernels output "${MERGE_KERNEL:-alfredchaos/santa-merge-123-775-verified-exact-lab}" -p "$DEST/base"      # submission.csv + seeds.jsonl.gz
+# 429 rate-limit müdafiəsi: 20 paralel slice eyni anda vurmasın + retry backoff
+sleep $((RANDOM % 40))
+retry() { local i; for i in 1 2 3 4 5; do "$@" && return 0; echo "retry $i: $*"; sleep $((i*25 + RANDOM % 15)); done; return 1; }
+retry $K competitions download -c santa-2026 -f puzzles.csv -p "$DEST" --unzip
+# base: bizim avto-yenilənən dataset ən təzə bankı verir (123,59x); kernel output fallback
+retry $K datasets download tuncaymamedov/santa2026-rustwalk -f submission.csv -p "$DEST/base" --unzip   || retry $K kernels output "${MERGE_KERNEL:-gamerdsinghvi/santa-2026-triwalk-live-annealing-lb-123-596}" -p "$DEST/base"
 $K datasets download georgymamarin/santa-2026-two-program-lineages -f bank.csv -p "$DEST" --unzip && mv "$DEST/bank.csv" "$DEST/geo_bank.csv" || echo "geo bank missing, seeds skipped"
 python3 -m farm.make_seeds "$DEST" 2>/dev/null || echo "seed build skipped"
+if [ ! -f "$DEST/base/seeds.jsonl.gz" ]; then
+  retry $K kernels output "${MERGE_KERNEL:-gamerdsinghvi/santa-2026-triwalk-live-annealing-lb-123-596}" -p "$DEST/base" 2>/dev/null || echo "kernel seeds fallback skipped"
+fi
 $K datasets download goodpjw2008/santa-2026-dag-lns-programs -f cuts.csv -p "$DEST" --unzip || echo "optional cuts missing, continuing"
 $K datasets download goodpjw2008/santa-2026-dag-lns-programs -f lens_history.csv -p "$DEST" --unzip || echo "optional dataset missing, continuing"
 ls -la "$DEST" "$DEST/base"
