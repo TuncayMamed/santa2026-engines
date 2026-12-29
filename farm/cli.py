@@ -19,6 +19,7 @@ import csv
 import datetime
 import gzip
 import json
+ONE_LONG = {'v': False}
 import os
 import random
 import subprocess
@@ -216,9 +217,12 @@ def main():
         if donors:
             toks.extend(['D', len(donors), *donors])
         inp = ' '.join(map(str, toks)) + '\n'
+        cmd = [sys.executable, os.path.join(VSA_DIR, 'vsa4eng.py'), str(int(budget)),
+               str(rnd.randrange(1, 2**31)), bins['_bindir']]
+        if ONE_LONG['v']:
+            cmd.append('1long')
         try:
-            r = subprocess.run([sys.executable, os.path.join(VSA_DIR, 'vsa4eng.py'), str(int(budget)),
-                                str(rnd.randrange(1, 2**31)), bins['_bindir']],
+            r = subprocess.run(cmd,
                                input=inp, capture_output=True, text=True, timeout=budget + 120)
         except subprocess.TimeoutExpired:
             eng.stats["fail"] += 1
@@ -254,6 +258,13 @@ def main():
                 pr.append([s[0], int(s[1]), int(s[2]), int(s[3])])
             if ok and len(pr) == n:
                 progs.append(pr)
+        for bl in lines:
+            bt = bl.split()
+            if len(bt) == 5 and bt[0] == 'B' and bt[1] == k:
+                try:
+                    log("vsa4 %s rep%d depth: orig=%s closest=%s final=%s" % (k, rep, bt[2], bt[3], bt[4]))
+                except Exception:
+                    pass
         log("vsa4 %s rep%d done: %d R-lines, rc=%s err=%s" % (
             k, rep, len(progs), r.returncode, (r.stderr or '').strip()[-100:]))
         if r.returncode != 0:
@@ -299,6 +310,7 @@ def main():
         order = order[si::sn]
     concentrate = bool(hot) and si is not None and si < CONCENTRATE_SLICES
     if concentrate:
+        ONE_LONG['v'] = (si is not None and si < 8)
         order = hot[si::min(sn or CONCENTRATE_SLICES, CONCENTRATE_SLICES)] or list(hot)
         log("CONCENTRATE mode: slice %d vsa4-deep on %d/%d hot/proven-gap puzzles" % (si, len(order), len(hot)))
     else:

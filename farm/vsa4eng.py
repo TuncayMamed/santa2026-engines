@@ -79,9 +79,14 @@ def main():
 
     best_n = Lb
     best_prog = prog
+    orig_n = Lb
+    closest_c = Lb
     roundi = 0
     # budget-aware escalating rounds: annealer uzun kontinual run istəyir (12s cap ölümcül idi)
-    if T >= 1200:
+    one_long = len(sys.argv) > 4 and sys.argv[4] == '1long'
+    if one_long and T >= 300:
+        plan = [T * 0.88]   # tək kontinual dərin anneal — evidence: sustained hours lazımdır
+    elif T >= 1200:
         plan = [T * 0.44, T * 0.44]   # 2 uzun kontinual anneal — qısa roundlar annealing-i öldürür
     elif T >= 300:
         plan = [T / 3.0, T / 3.0]
@@ -125,6 +130,8 @@ def main():
                 cand_vals = list(dict.fromkeys(int(x) for x in pts[3:]))
             except Exception:
                 continue
+            if c < closest_c:
+                closest_c = c
             if c >= best_n:
                 continue
             if time.time() - t0 > T - 14:
@@ -162,6 +169,8 @@ def main():
                             inp = build_inp(uvals)
         if time.time() - t0 > T - 20:
             break
+    # telemetry: orijinal uzunluq, anneal-in gördüyü ən qısa estimate, final best
+    print(f'B {pid} {orig_n} {closest_c} {best_n}', flush=True)
     return
 
 if __name__ == '__main__':
