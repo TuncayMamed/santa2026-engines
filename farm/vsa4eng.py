@@ -97,6 +97,8 @@ def main():
             return plan[ri - 1]
         rem = T - (time.time() - t0) - 20.0
         return min(T / 3.0, max(20.0, rem / 2.0))
+    try: NSEED = max(1, int(os.environ.get('VSA_NSEED', '4')))
+    except Exception: NSEED = 4
     while time.time() - t0 < T - 25:
         roundi += 1
         secs = next_secs(roundi)
@@ -141,13 +143,19 @@ def main():
             rest = [v for v in cand_vals if v not in set(shared)]
             ordered = shared + rest
             stoks = [pid, L, ns, *starts, len(tgts), *tgts, len(ordered), *ordered, len(shared)]
-            try:
-                sr = subprocess.run([vsa_sched, '12.0', str(seed + roundi * 97 + 17), '48'],
-                                    input=' '.join(map(str, stoks)) + '\n',
-                                    text=True, capture_output=True, timeout=30)
-            except Exception:
-                continue
-            for sln in (sr.stdout or '').splitlines():
+            sched_inp = ' '.join(map(str, stoks)) + '\n'
+            base_sd = seed + roundi * 97 + 17
+            def _sched_one(sd):
+                try:
+                    return subprocess.run([vsa_sched, '12.0', str(sd), '48'],
+                                          input=sched_inp, text=True,
+                                          capture_output=True, timeout=30)
+                except Exception:
+                    return None
+            from concurrent.futures import ThreadPoolExecutor as _TPE
+            with _TPE(NSEED) as _ex:
+                srs = list(_ex.map(_sched_one, [base_sd + k * 131 for k in range(NSEED)]))
+            for sln in ('\n'.join((x.stdout or '') for x in srs if x)).splitlines():
                 if sln.startswith('P ') and '|' in sln and 'BAD' not in sln:
                     t2 = sln.split('|', 1)[1].split()
                     if len(t2) % 4:
