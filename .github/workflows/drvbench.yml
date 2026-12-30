@@ -1,0 +1,44 @@
+name: drvbench
+
+# arm D driver starvation-fix test: baseline vs S-line-reseed driver. Read-only wrt production.
+on:
+  workflow_dispatch:
+    inputs:
+      secs:
+        description: driver budget per arm (seconds)
+        default: 300
+      seed:
+        description: paired seed for both arms
+        default: "101"
+
+permissions: {}
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        slice: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile
+        run: |
+          mkdir -p bench/bin
+          g++ -O3 -std=c++20 -Wno-unused-result -DWW=5 third_party/vsa/vsa4.cpp -o bench/bin/vsa4 2> build1.log || (cat build1.log; exit 1)
+          g++ -O3 -std=c++20 -Wno-unused-result third_party/vsa/vsa_sched.cpp -o bench/bin/vsa_sched 2> build2.log || (cat build2.log; exit 1)
+          echo "compile ok"
+      - name: Bench
+        run: python3 bench/drv_bench.py "${{ matrix.slice }}/20" "${{ inputs.secs }}" "${{ inputs.seed }}"
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: drv-${{ matrix.slice }}
+          path: out/
+          retention-days: 7
