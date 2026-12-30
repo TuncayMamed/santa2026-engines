@@ -256,24 +256,17 @@ def main():
             eng.stats["fail"] += 1
             log("vsa4 %s rep%d err: %s" % (k, rep, str(e)[:120]))
             return
-        # engine self-diagnosis: stderr+stdout tail artifact-ə yaz (v2 debug)
-        try:
-            if os.environ.get('VSA_ENG_FILE') and (r.stderr or '').strip():
-                with open(os.path.join(a.out, 'engine_stderr.log'), 'a', encoding='utf-8') as ef:
-                    ef.write('=== %s rep%d ===
-' % (k, rep))
-                    ef.write((r.stderr or '')[-2000:] + '
-')
-        except Exception:
-            pass
         out = r.stdout or ''
         try:
             if os.environ.get('VSA_ENG_FILE'):
-                with open(os.path.join(a.out, 'engine_stdout_tail.log'), 'a', encoding='utf-8') as ef:
-                    ef.write('=== %s rep%d len=%d ===
-' % (k, rep, len(out)))
-                    ef.write(out[-1500:] + '
-')
+                with open(os.path.join(a.out, 'engine_io.log'), 'a', encoding='utf-8') as ef:
+                    ef.write('=== %s rep%d len=%d ===\n' % (k, rep, len(out)))
+                    if (r.stderr or '').strip():
+                        ef.write('STDERR: ' + (r.stderr or '')[-1200:] + '\n')
+                    if not out.strip():
+                        ef.write('EMPTY-STDOUT\n')
+                    else:
+                        ef.write('TAIL: ' + out[-800:] + '\n')
         except Exception:
             pass
         lines = out.splitlines()
