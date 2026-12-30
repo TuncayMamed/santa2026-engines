@@ -149,7 +149,7 @@ def main():
                 try:
                     return subprocess.run([vsa_sched, '12.0', str(sd), '48'],
                                           input=sched_inp, text=True,
-                                          capture_output=True, timeout=30)
+                                          capture_output=True, timeout=45)
                 except Exception:
                     return None
             from concurrent.futures import ThreadPoolExecutor as _TPE
