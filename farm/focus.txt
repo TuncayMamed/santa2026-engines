@@ -30,3 +30,5 @@ scored_0859,1
 scored_0905,1
 scored_0906,1
 scored_0952,1
+scored_0408,5
+scored_0860,5
