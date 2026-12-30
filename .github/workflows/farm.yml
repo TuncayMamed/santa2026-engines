@@ -65,5 +65,6 @@ jobs:
             out/improvements.jsonl.gz
             out/archive.jsonl.gz
             out/summary.json
+            out/engine_io.log
           if-no-files-found: warn
           retention-days: 14
