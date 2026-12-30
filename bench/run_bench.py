@@ -31,26 +31,33 @@ def main():
     rows = [json.loads(l) for l in open('bench/bench_data.jsonl')]
     mine = [r for k, r in enumerate(rows) if k % n == i]
     env0 = {'VSA_STAGE': '1', 'VSA_CL': '18'}
-    out = []
-    t0 = time.time()
+    jobs = []
     for r in mine:
         for arm, cfg in ARMS.items():
             for seed in seeds:
                 env = dict(os.environ); env.update(env0); env.update({k: str(v) for k, v in cfg.items()})
                 args = ['./bench/vsa4_sa', str(secs), str(seed), '1.2', '0.05', '0.60', str(r['refc']), '10']
-                try:
-                    pr = subprocess.run(args, input=r['inp'], capture_output=True, text=True,
-                                        timeout=secs + 120, env=env)
-                    best = parse_best(pr.stdout)
-                    res = {'pid': r['pid'], 'arm': arm, 'seed': seed, 'refc': r['refc'],
-                           'l_cur': r['l_cur'], 'gap': r['gap'], 'best': best,
-                           'win': best is not None and best < r['refc'],
-                           'z': parse_z(pr.stdout)}
-                except subprocess.TimeoutExpired:
-                    res = {'pid': r['pid'], 'arm': arm, 'seed': seed, 'refc': r['refc'],
-                           'l_cur': r['l_cur'], 'gap': r['gap'], 'best': None, 'win': False, 'z': '', 'err': 'timeout'}
-                out.append(res)
-                print(f"{r['pid']} {arm} s{seed}: best={res['best']} win={res['win']} ({time.time()-t0:.0f}s)", flush=True)
+                jobs.append((r, arm, seed, args, env))
+    def run1(j):
+        r, arm, seed, args, env = j
+        try:
+            pr = subprocess.run(args, input=r['inp'], capture_output=True, text=True,
+                                timeout=secs + 120, env=env)
+            best = parse_best(pr.stdout)
+            return {'pid': r['pid'], 'arm': arm, 'seed': seed, 'refc': r['refc'],
+                    'l_cur': r['l_cur'], 'gap': r['gap'], 'best': best,
+                    'win': best is not None and best < r['refc'],
+                    'z': parse_z(pr.stdout)}
+        except subprocess.TimeoutExpired:
+            return {'pid': r['pid'], 'arm': arm, 'seed': seed, 'refc': r['refc'],
+                    'l_cur': r['l_cur'], 'gap': r['gap'], 'best': None, 'win': False, 'z': '', 'err': 'timeout'}
+    out = []
+    t0 = time.time()
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(4) as ex:
+        for res in ex.map(run1, jobs):
+            out.append(res)
+            print(f"{res['pid']} {res['arm']} s{res['seed']}: best={res['best']} win={res['win']} ({time.time()-t0:.0f}s)", flush=True)
     os.makedirs('out', exist_ok=True)
     with open(f'out/bench_results_{i}.json', 'w') as f:
         json.dump(out, f)
