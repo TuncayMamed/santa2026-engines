@@ -25,12 +25,13 @@ def main():
                 err = 'TIMEOUT'
             rlines = [l for l in out.splitlines() if l.startswith('R ')]
             bline = next((l for l in reversed(out.splitlines()) if l.startswith('B ')), '')
-            bn = r['plen']
+            bn = r['plen']; closest = r['plen']
             if bline:
-                try: bn = int(bline.split()[4])
+                try:
+                    bp = bline.split(); closest = int(bp[3]); bn = int(bp[4])
                 except Exception: pass
             rec = {'pid': r['pid'], 'arm': arm, 'refc': r['refc'], 'gap': r['gap'],
-                   'plen': r['plen'], 'best': bn, 'improved': bn < r['plen'],
+                   'plen': r['plen'], 'best': bn, 'closest': closest, 'improved': bn < r['plen'],
                    'nR': len(rlines), 'wall': round(time.time() - t0, 1), 'err': err}
             fo.write(json.dumps(rec) + '\n'); fo.flush()
             print(f"{r['pid']} arm{arm}: best {bn} (start {r['plen']}, gap {r['gap']}) R={len(rlines)} {rec['wall']}s", flush=True)
