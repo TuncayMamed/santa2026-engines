@@ -391,6 +391,7 @@ static int tcostH(u64 t,u64 h){ // min new values to build t as q*h +- r (cheap 
 static int hubPlanExact(u64 h,vector<u64>&plan); // fwd
 static void hubMove(){
   hb[0]++;if(na>MV-48)return;
+  int NT0=0;for(int i=0;i<na;i++)NT0+=isT[act[i]]&&!isS[act[i]];
   flushOld(1l<<60);buildSL();loadK();
   static int tl[MV];int nt=0;static int priv[MV];
   {BS o1,o2,tm;memset(&o1,0,sizeof o1);memset(&o2,0,sizeof o2);memset(&tm,0,sizeof tm);
@@ -447,7 +448,7 @@ static void hubMove(){
   bool fail=hIsNeed||ch>=99||K<ch||K>12||(int)need.size()>6;
   if(!fail){
     hb[2]++;
-    for(size_t pi=0;pi<hplan.size();pi++){u64 w=hplan[pi];if(look(w)<0){addV(w,false,false);added.push_back(w);}}
+    for(size_t pi=0;pi<hplan.size();pi++){u64 w=hplan[pi];if(look(w)<0){bool tg=false;for(size_t ni=0;ni<need.size();ni++)if(need[ni]==w){tg=true;break;}addV(w,false,tg);added.push_back(w);}}
     flushOld(1l<<60);
     if(closure()!=na)fail=true;
   }
@@ -459,8 +460,11 @@ static void hubMove(){
   }
   if(!fail){
     removable();
-    bool unused=false;{int s=look(h);if(s>=0)for(size_t ri=0;ri<R.size();ri++)if(R[ri]==s){unused=true;break;}}
+    int sh=look(h),users=0;
+    if(sh>=0){for(int i=0;i<na;i++){int v=act[i];if(isT[v]&&!isS[v])users+=N[v].w[sh>>6]>>(sh&63)&1;}}
+    bool unused=users<2;
     if(unused&&left==0)fail=true;static int HBN=getenv("VSA_HBN")?atoi(getenv("VSA_HBN")):100;if(!fail&&left==0&&(int)rng(100)>=HBN)fail=true;
+    if(!fail){int ct=0;for(int i=0;i<na;i++)ct+=isT[act[i]]&&!isS[act[i]];if(ct!=NT0||closure()!=na)fail=true;}
   }
   if(fail){
     while(!added.empty()){int s=look(added.back());if(s>=0)remV(s);added.pop_back();}
