@@ -63,6 +63,8 @@ def main():
 
     vsa4 = str(W / 'vsa4')
     vsa_sched = str(W / 'vsa_sched')
+    vsa_isa = str(W / 'vsa_isa')
+    has_isa = os.path.exists(vsa_isa)
     if not (os.path.exists(vsa4) and os.path.exists(vsa_sched)):
         print(f'vsa4eng: BINARY MISSING in {W}', file=sys.stderr, flush=True)
         sys.exit(1)
@@ -146,8 +148,9 @@ def main():
             sched_inp = ' '.join(map(str, stoks)) + '\n'
             base_sd = seed + roundi * 97 + 17
             def _sched_one(sd):
+                exe = vsa_isa if (has_isa and sd % 2 == 1) else vsa_sched
                 try:
-                    return subprocess.run([vsa_sched, '12.0', str(sd), '48'],
+                    return subprocess.run([exe, '12.0', str(sd), '48'],
                                           input=sched_inp, text=True,
                                           capture_output=True, timeout=45)
                 except Exception:
