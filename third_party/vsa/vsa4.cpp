@@ -332,8 +332,12 @@ static void plans(u64 x,int k,u64 ban,vector<Hit>&hits){ // plans for x with at 
   {vector<int> idx(hv.size());for(size_t i=0;i<hv.size();i++)idx[i]=(int)i;
    for(size_t i=idx.size();i>1;i--)swap(idx[i-1],idx[rng(i)]);
    hits.clear();
-   for(int pass=0;pass<2;pass++)for(size_t i=0;i<idx.size();i++){if((int)hf2[idx[i]]==(pass==0?1:0))hits.push_back(hv[idx[i]]);}
-   stable_sort(hits.begin(),hits.end(),[](const Hit&a,const Hit&b){return a.n<b.n;});}}
+   // hub-first qruplar üzərindən saxlanılır: hər qrup öz daxilində n-ə görə sort
+   vector<Hit> gh,gn;
+   for(size_t i=0;i<idx.size();i++){if(hf2[idx[i]])gh.push_back(hv[idx[i]]);else gn.push_back(hv[idx[i]]);}
+   stable_sort(gh.begin(),gh.end(),[](const Hit&a,const Hit&b){return a.n<b.n;});
+   stable_sort(gn.begin(),gn.end(),[](const Hit&a,const Hit&b){return a.n<b.n;});
+   for(auto&x:gh)hits.push_back(x);for(auto&x:gn)hits.push_back(x);}}
 static long cl[8],clK[16],clA[16],clS[16];static double clT=0;static vector<u64> need,added;static int clTry=getenv("VSA_CT")?atoi(getenv("VSA_CT")):3;
 static bool solve(int lev,int bud,u64 ban,int&left){
   size_t mark=added.size();auto undo=[&](size_t m){while(added.size()>m){remV(look(added.back()));added.pop_back();}};
@@ -342,7 +346,7 @@ static bool solve(int lev,int bud,u64 ban,int&left){
   u64 x=0;for(u64 z:need)if(look(z)<0){x=z;break;}
   if(!x){if(closure()==na){left=bud;return true;}undo(mark);return false;}
   buildSL();vector<Hit> hits;plans(x,bud,ban,hits);size_t base=added.size();
-  int tries=lev?1:clTry;for(size_t j=0;j<hits.size()&&(int)j<tries;j++){Hit&h=hits[j];int c=0;for(int q=0;q<h.n;q++){bool t=isN(h.v[q]);addV(h.v[q],false,t);added.push_back(h.v[q]);c+=!t;}addV(x,false,true);added.push_back(x);
+  int tries=lev?(hubH?2:1):clTry;for(size_t j=0;j<hits.size()&&(int)j<tries;j++){Hit&h=hits[j];int c=0;for(int q=0;q<h.n;q++){bool t=isN(h.v[q]);addV(h.v[q],false,t);added.push_back(h.v[q]);c+=!t;}addV(x,false,true);added.push_back(x);
     if(closure()==na&&solve(lev+1,bud-c,ban,left))return true;undo(base);}
   undo(mark);return false;}
 static void buildHubPool(){
@@ -385,7 +389,7 @@ static int tcostH(u64 t,u64 h){ // min new values to build t as q*h +- r (cheap 
     if(s==0){if(P>t)continue;r=t-P;}
     else{r=P>t?P-t:0;if(!r)continue;}
     int c=(q==1||q==h)?0:cvCheap(q);if(c>=99)continue;
-    if(r){c+=(look(P)>=0?0:1);int cr=cvCheap(r);if(cr>=99)continue;c+=cr;}
+    if(r){c+=((q==1||look(P)>=0)?0:1);int cr=cvCheap(r);if(cr>=99)continue;c+=cr;}
     if(c<best)best=c;}
   return best;}
 static int hubPlanExact(u64 h,vector<u64>&plan); // fwd
