@@ -216,7 +216,7 @@ static int O_MS=getenv("VSA_MS")?atoi(getenv("VSA_MS")):50,O_MR=getenv("VSA_MR")
 static double O_YC=getenv("VSA_YC")?atof(getenv("VSA_YC")):1e9,O_YF=getenv("VSA_YF")?atof(getenv("VSA_YF")):.1; // a small y is much more likely to be one step from a pair result, so larger ones are tested less often
 static inline bool vf(u64 v){u64 h=hh(v)>>52;return VF[h>>6]>>(h&63)&1;}
 static void divV(u64 x,const Nd&pre,vector<Nd>&out){ // all y with x = y*d, y*d+e, y*d-e or e-y*d for stored d and e
-  auto put=[&](u64 y1,u64 y){if(y<2||y1>L)return;Nd z=pre;if(y1!=x)z.v[z.n++]=y1;z.v[z.n++]=y;z.y=y;out.push_back(z);};
+  auto put=[&](u64 y1,u64 y){if(y<2||y1>L)return;if(pre.n+1+(y1!=x)>6)return;Nd z=pre;if(y1!=x)z.v[z.n++]=y1;z.v[z.n++]=y;z.y=y;out.push_back(z);};
   for(int i=0;i<kn;i++){const u64 d=kv[i];if(d<2)continue;const u64 q=x/d,rho=x-q*d,rc=rho?d-rho:0;if(!q&&i+1<kn&&kv[kn-1]<=x)break;
     if(!rho)put(x,q);else{if(vf(rho)&&look(rho)>=0&&rho<x)put(x-rho,q);if(vf(rc)&&look(rc)>=0)put(x+rc,q+1);}
     for(int j=i;j<kn;j++){const u64 e=kv[j];u64 r=e-(u64)(kd[j]*ki[i])*d;if(r>=d){r+=d;if(r>=d)r=e%d;}
