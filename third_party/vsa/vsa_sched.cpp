@@ -12,6 +12,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <functional>
 using namespace std;typedef unsigned long long u64;typedef unsigned __int128 u128;
 static u64 X;static inline u64 rn(){X^=X<<13;X^=X>>7;X^=X<<17;return X*0x2545F4914F6CDD1DULL;}
 static inline int ri(int n){return (int)(((u128)rn()*(unsigned)n)>>64);}static inline double ru(){return (rn()>>11)*0x1p-53;}
@@ -54,8 +55,147 @@ int main(int c,char**v){double secs=atof(v[1]);X=atoll(v[2])*0x9E3779B97F4A7C15U
         rc[u]=j;int np;long nc=eval(np);if(nc<=cost||ru()<exp((cost-nc)/T)){cost=nc;pk=np;}else rc[u]=o;}
       if(pk<bestpk){bestpk=pk;bo=ord;br=rc;}}
     if(bestpk<=REG)ok=true;}
-  if(!ok){printf("F %s %d %d %.2f\n",id.c_str(),m,bestpk,now()-t0);fflush(stdout);continue;}
-  ord=bo;rc=br;int pk;eval(pk);vector<int> reg(n,-1),fr;vector<char> used(REG,0);for(int i=0;i<s0;i++)if(last[i]>=0){reg[i]=reg0[i];used[reg0[i]]=1;}for(int i=REG-1;i>=0;i--)if(!used[i])fr.push_back(i);
+  if(ok){  ord=bo;rc=br;int pk;eval(pk);vector<int> reg(n,-1),fr;vector<char> used(REG,0);for(int i=0;i<s0;i++)if(last[i]>=0){reg[i]=reg0[i];used[reg0[i]]=1;}for(int i=REG-1;i>=0;i--)if(!used[i])fr.push_back(i);
   printf("P %s %d %d %.2f |",id.c_str(),m,pk,now()-t0);
   for(int t=0;t<m;t++){int u=ord[t];Rec r=R[u][rc[u]];int ra=reg[r.a],rb=reg[r.b];if(last[r.a]==t)fr.push_back(ra);if(r.b!=r.a&&last[r.b]==t)fr.push_back(rb);if(fr.empty()){printf(" BAD");break;}int d=fr.back();fr.pop_back();reg[u]=d;if(last[u]<=t)fr.push_back(d);printf(" %c %d %d %d",r.op,ra,rb,d);}
-  printf("\n");fflush(stdout);}}
+  printf("\n");fflush(stdout);continue;}
+  // ==== OPUS-SPEC remat simulator v2 (faithful implementation) ====
+  ord=bo;rc=br;
+  {
+  const int INF=1<<28;
+  // static uses: value -> sorted steps where it is an operand
+  vector<vector<int>> uses(n);
+  for(int t=0;t<m;t++){Rec&r=R[ord[t]][rc[ord[t]]];uses[r.a].push_back(t);if(r.b!=r.a)uses[r.b].push_back(t);}
+  for(auto&u:uses){u.erase(unique(u.begin(),u.end()),u.end());}
+  vector<int> up(n,0),pin(n,0),where(n,-1),comp(n,0),instk(n,0);
+  vector<int> frR;vector<char> usedR(REG+2,0);
+  for(int ii=0;ii<s0;ii++){where[ii]=reg0[ii];usedR[reg0[ii]]=1;comp[ii]=1;}
+  for(int ii=REG-1;ii>=0;ii--)if(!usedR[ii])frR.push_back(ii);
+  auto nuse=[&](int v)->int{return up[v]<(int)uses[v].size()?uses[v][up[v]]:INF;};
+  auto deadNow=[&](int v)->bool{return v>=s0&&pin[v]==0&&nuse(v)>=INF;};
+  string out="";char tmp[64];
+  int k=0,badflag=0;
+  const int KMAX=40; // kmax abort — driver səviyyəsində real cap sonradan
+  // memoized est: per top-level-call cache. key = v*32+depth (depth<=4)
+  // est yalnız residency snapshot-ında hesablanır — emission arasında cache təmizlənir
+  vector<int> memoE(n*20,-2); // -2 = untouched; stride 20 covers depth 0..16 without collision/OOB
+  std::function<int(int,int)> est=[&](int v,int depth)->int{
+    if(where[v]>=0)return 0;
+    if(v<s0||!comp[v]||instk[v]||depth<0)return INF;
+    int key=v*20+depth;
+    if(memoE[key]!=-2)return memoE[key];
+    int best=INF;
+    for(int jj=0;jj<(int)R[v].size();jj++){
+      Rec&r=R[v][jj];
+      if(r.a==v||r.b==v)continue; // self-guard
+      int ca=(where[r.a]>=0)?0:((r.a<s0||!comp[r.a]||instk[r.a]||depth==0)?INF:est(r.a,depth-1));
+      int cb=(where[r.b]>=0)?0:((r.b<s0||!comp[r.b]||instk[r.b]||depth==0)?INF:est(r.b,depth-1));
+      if(ca>=INF||cb>=INF)continue;
+      long c=1L+ca+cb;if(c<best)best=(int)c;
+    }
+    memoE[key]=best;
+    return best;
+  };
+  auto memoClear=[&](){fill(memoE.begin(),memoE.end(),-2);};
+  auto evict=[&]()->int{
+    int bv=-1;long long bk=-(1LL<<50);int bc=INF;
+    memoClear();
+    for(int vv=s0;vv<n;vv++){
+      if(where[vv]<0||pin[vv]||!comp[vv])continue;
+      int nu=nuse(vv);
+      // true recompute cost: scan recipes, operand costs via est (residency-aware).
+      // NB: est(vv,.) itself is useless here — it returns 0 for every resident candidate.
+      int ec=INF;
+      for(int jj=0;jj<(int)R[vv].size();jj++){Rec&r=R[vv][jj];
+        if(r.a==vv||r.b==vv)continue;
+        int ca=(where[r.a]>=0)?0:est(r.a,8);
+        int cb=(where[r.b]>=0)?0:est(r.b,8);
+        if(ca<INF&&cb<INF){long cc=1L+ca+cb;if(cc<ec)ec=(int)cc;}}
+      if(ec>=INF)continue;
+      // recompute-cost primary (every eviction of a live value costs ec eventually),
+      // Belady distance as tiebreak. long long: win32 long is 32-bit.
+      long long key=(long long)nu-(long long)ec*10000;
+      if(key>bk){bk=key;bv=vv;bc=ec;}
+    }
+    if(bv<0)return -1;
+    int d=where[bv];where[bv]=-1;
+    return d;
+  };
+  auto release=[&](int v){
+    // opus-spec: starts da dead olanda azad — sonrasında recompute mümkün deyil (est/remat reject)
+    if(where[v]>=0&&pin[v]==0&&(v<s0?(nuse(v)>=INF):deadNow(v))){frR.push_back(where[v]);where[v]=-1;}
+  };
+  auto pickDst=[&](int a,int b)->int{
+    for(int o:{a,b})if(o>=s0&&where[o]>=0&&pin[o]==0&&deadNow(o))return where[o];
+    if(!frR.empty()){int d=frR.back();frR.pop_back();return d;}
+    return evict();
+  };
+  std::function<bool(int,int)> remat=[&](int v,int depth)->bool{
+    if(where[v]>=0)return true;
+    if(v<s0||!comp[v]||depth<0||instk[v])return false;
+    if(k>=KMAX)return false;
+    memoClear();
+    int bj=-1;long be=INF;
+    for(int jj=0;jj<(int)R[v].size();jj++){
+      Rec&r=R[v][jj];
+      if(r.a==v||r.b==v)continue;
+      int ca=(where[r.a]>=0)?0:est(r.a,depth-1);
+      int cb=(where[r.b]>=0)?0:est(r.b,depth-1);
+      if(ca>=INF||cb>=INF)continue;
+      long c=1L+ca+cb;if(c<be){be=c;bj=jj;}
+    }
+    if(bj<0){if(depth>=3)fprintf(stderr,"nr v=%d comp=%d wh=%d nR=%d\n",v,comp[v],where[v],(int)R[v].size());return false;}
+    Rec r=R[v][bj];
+    instk[v]=1;pin[r.a]++;pin[r.b]++;
+    bool okk=true;
+    int o1=r.a,o2=r.b;
+    memoClear();
+    if(est(r.b,depth-1)>est(r.a,depth-1)){o1=r.b;o2=r.a;}
+    for(int o:{o1,o2}){
+      if(where[o]<0){if(!remat(o,depth-1)){okk=false;break;}}
+    }
+    pin[r.a]--;pin[r.b]--;
+    if(!okk){instk[v]=0;return false;}
+    int ra=where[r.a],rb=where[r.b];
+    int d=pickDst(r.a,r.b);
+    if(d<0){instk[v]=0;return false;}
+    snprintf(tmp,sizeof(tmp)," %c %d %d %d",r.op,ra,rb,d);out+=tmp;
+    k++;
+    for(int o:{r.a,r.b})if(where[o]==d)where[o]=-1;
+    release(r.a);release(r.b);
+    where[v]=d;instk[v]=0;
+    return true;
+  };
+  memoClear();
+  for(int t=0;t<m;t++){
+    if(k>KMAX){badflag=2;break;}
+    int u=ord[t];Rec r=R[u][rc[u]];
+    if(where[u]>=0){ // already resident from an earlier recompute — the defining use never happens
+      while(up[r.a]<(int)uses[r.a].size()&&uses[r.a][up[r.a]]<=t)up[r.a]++;
+      while(up[r.b]<(int)uses[r.b].size()&&uses[r.b][up[r.b]]<=t)up[r.b]++;
+      comp[u]=1;continue;}
+    pin[r.a]++;pin[r.b]++;
+    int o1=r.a,o2=r.b;
+    memoClear();
+    if(est(r.b,3)>est(r.a,3)){o1=r.b;o2=r.a;}
+    bool okk=true;
+    for(int o:{o1,o2}){
+      if(where[o]<0){if(!remat(o,16)){okk=false;break;}}
+    }
+    if(!okk){badflag=1;break;}
+    while(up[r.a]<(int)uses[r.a].size()&&uses[r.a][up[r.a]]<=t)up[r.a]++;
+    while(up[r.b]<(int)uses[r.b].size()&&uses[r.b][up[r.b]]<=t)up[r.b]++;
+    pin[r.a]--;pin[r.b]--;
+    int ra=where[r.a],rb=where[r.b];
+    int d=pickDst(r.a,r.b);
+    if(d<0){badflag=3;break;}
+    snprintf(tmp,sizeof(tmp)," %c %d %d %d",r.op,ra,rb,d);out+=tmp;
+    for(int o:{r.a,r.b})if(where[o]==d)where[o]=-1;
+    release(r.a);release(r.b);
+    where[u]=d;comp[u]=1;
+    if(deadNow(u)){frR.push_back(d);where[u]=-1;}
+  }
+  if(badflag){fprintf(stderr,"bf=%d k=%d\n",badflag,k);printf("F %s %d %d %.2f\n",id.c_str(),m,bestpk,now()-t0);fflush(stdout);continue;}
+  printf("P %s %d %d %.2f |%s\n",id.c_str(),m,bestpk,now()-t0,out.c_str());
+  fflush(stdout);continue;}}
+}
