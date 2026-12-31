@@ -334,15 +334,56 @@ static void selftest(){ // compares fast structures with brute force
   vector<u64> c(pt.cand);for(int q=0;q<300&&!c.empty();q++){u64 w=c[rng(c.size())];if(w>L||look(w)>=0)continue;removable();vector<u64> x;for(int u:R)x.push_back(val[u]);bool ul=useless(w);int s=addV(w);removable();vector<u64> y;for(int u:R)if(u!=s)y.push_back(val[u]);sort(x.begin(),x.end());sort(y.begin(),y.end());if(ul){un++;if(x!=y)ub++;}remV(s);removable();}
   int cnt=0;for(int i=0;i<na;i++)for(int j=i;j<na;j++)rels(val[act[i]],val[act[j]],[&](u64){cnt++;});long t2=0;for(auto&e:pt.t)t2+=e.c;
   printf("TEST removable %s | useless %d wrong %d | pairs %d %ld\n",bad?"BAD":"ok",un,ub,cnt,t2);}
+
+// ---- Astra P0: target-only cascade pruning (VSA_CASC=1) ----
+static long csCall=0,csCand=0,csAtt=0,csSucc=0,csRemTot=0,csRemMax=0;static double csT=0;
+static inline bool bsBit(const BS&b,int v){return (b.w[v>>6]>>(v&63))&1ull;}
+static BS targetNecessary(){
+  BS u;memset(&u,0,sizeof u);
+  for(int i=0;i<na;i++){int v=act[i];if(!isT[v])continue;for(int k=0;k<W;k++)u.w[k]|=N[v].w[k];}
+  return u;}
+static int cascadeDrop(int u){ // returns #removed (0=infeasible/nothing). N must be current.
+  if(isS[u]||isT[u]||u==oneS)return 0;
+  u64 root=val[u];
+  remV(u);closure();
+  static int dead[MV];int nd=0;bool badT=false;
+  for(int i=0;i<na;i++){int v=act[i];if(got[v])continue;
+    if(isT[v]){badT=true;break;}
+    dead[nd++]=v;}
+  if(badT){addV(root,false,false);removable();lastS=-1;return 0;}
+  for(int i=0;i<nd;i++)remV(dead[i]);
+  removable();lastS=-1;
+  return 1+nd;}
+static int cascadePass(){ // tries up to 8 roots, preferring non-R droppables; returns total removed
+  double t1=now();csCall++;
+  BS tm=targetNecessary();
+  static int ord2[MV];int nc=0;
+  for(int pass=0;pass<2;pass++)for(int i=0;i<na;i++){int v=act[i];
+    if(isS[v]||isT[v]||v==oneS)continue;
+    if(bsBit(tm,v))continue;
+    bool inR=false;for(int u:R)if(u==v){inR=true;break;}
+    if((pass==0)==inR)continue;
+    ord2[nc++]=v;}
+  csCand+=nc;
+  if(!nc){csT+=now()-t1;return 0;}
+  int off=nc>1?rng(nc):0,tot=0,att=0;
+  for(int i=0;i<nc&&att<8;i++){int v=ord2[(off+i)%nc];if(!alive_[v])continue;
+    csAtt++;att++;
+    int r=cascadeDrop(v);
+    if(r>0){csSucc++;csRemTot+=r;if(r>csRemMax)csRemMax=r;tot+=r;}}
+  csT+=now()-t1;
+  return tot;}
+// ---- end cascade ----
+
 int main(int c,char**v){double secs=atof(v[1]);rng.s=hh(atoll(v[2])+1)|1;for(int i=0;i<9;i++)rng.n();double hi=atof(v[3]),lo=atof(v[4]),rb=atof(v[5]);best=refc=atoi(v[6]);if(c>7)AGE=atoi(v[7]);if(getenv("VSA_NM"))NM=atoi(getenv("VSA_NM"));
   char buf[64];int n;unsigned long long x;if(scanf("%63s %llu %d",buf,&x,&n)!=3)return 1;id=buf;L=x;vector<u64>S,G,V;for(;n--;){scanf("%llu",&x);S.push_back(x);}scanf("%d",&n);for(;n--;){scanf("%llu",&x);G.push_back(x);}scanf("%d",&n);for(;n--;){scanf("%llu",&x);V.push_back(x);}
   vector<u64> PL;double px=c>8?atof(v[8]):0;if(px>0&&scanf("%d",&n)==1)for(;n--;){scanf("%llu",&x);if(x&&x<=L)PL.push_back(x);}long nx=0; // values of other good programs, offered with probability px
   for(int i=MV-1;i>=0;i--)freeS.push_back(i);pt.init();
   for(u64 s:S)if(look(s)<0)addV(s,true);for(u64 q:V)if(look(q)<0)addV(q,false,find(G.begin(),G.end(),q)!=G.end());
-  if(closure()!=na){printf("BAD %s\n",id.c_str());return 1;}int start=na-nst;flushOld(1l<<60);removable();check();
+  if(closure()!=na){printf("BAD %s\n",id.c_str());return 1;}int start=na-nst;flushOld(1l<<60);removable();check();static const bool CASC=getenv("VSA_CASC")!=0;if(CASC)cascadePass();
   if(getenv("VSA_TEST")){for(int i=0;i<12;i++){u64 w=pt.cand[rng(pt.cand.size())];if(w<=L&&look(w)<0)addV(w);}selftest();return 0;}double t0=now(),s=hi,flatS=getenv("VSA_FLAT")?1:0,trb=0,tl=t0;long ev=0,nt=0,bad1=0,bad2=0;bool trc=getenv("VSA_TR")!=0;int trk=0;bool tst=getenv("VSA_INC")!=0;
-  flushOld(1l<<60);for(;;ev++){evc=ev;if(!pend.empty()&&pend[0].second<=ev-AGE)flushOld(ev-AGE);if((s<2||trc)&&R.size()&&((ev&511)==0||(na-nst-(int)R.size()<best&&(ev&15)==0))){shrink();lastS=-1;}if((ev&63)==0){double t=now();double f=(t-t0)/secs;if(f>=1)break;curS=s;curF=f;{static int RL=getenv("VSA_RL")?atoi(getenv("VSA_RL")):1,CYC=getenv("VSA_CY")?atoi(getenv("VSA_CY")):1;static int seg=0;int g=f>=.8?CYC:(int)(f/.8*CYC);if(RL&&g>seg){seg=g;loadBest();}}if(trc&&f*20>=trk+1){printf("TR s %.3f n %d R %zu shr %.1f min %d\n",s,na-nst,R.size(),trS/max(1l,trN),trM);trS=trN=0;trM=1<<30;trk++;}s=flatS>0?hi*pow(lo/hi,f):f<.9?hi*pow(lo/hi,f/.9):lo*pow(.03/lo,(f-.9)*10);tl=t;
-      while(rb>0&&trb<rb*(now()-t0)){double a=now();static int CLP=getenv("VSA_CL")?atoi(getenv("VSA_CL")):0;static int PG=getenv("VSA_PG")?atoi(getenv("VSA_PG")):1;if(PG&&f>=.8)purge();for(int q=0;q<4;q++){if(CLP&&(int)rng(100)<CLP){double t1=now();recluster();clT+=now()-t1;}else reroute();flushOld(1l<<60);lastS=-1;}{static const bool det=getenv("VSA_DET")!=0;trb+=det?1e-3:now()-a;}}}
+  flushOld(1l<<60);for(;;ev++){evc=ev;if(!pend.empty()&&pend[0].second<=ev-AGE)flushOld(ev-AGE);if((s<2||trc)&&R.size()&&((ev&511)==0||(na-nst-(int)R.size()<best&&(ev&15)==0))){shrink();lastS=-1;}if(CASC&&(ev&511)==256){removable();cascadePass();}if((ev&63)==0){double t=now();double f=(t-t0)/secs;if(f>=1)break;curS=s;curF=f;{static int RL=getenv("VSA_RL")?atoi(getenv("VSA_RL")):1,CYC=getenv("VSA_CY")?atoi(getenv("VSA_CY")):1;static int seg=0;int g=f>=.8?CYC:(int)(f/.8*CYC);if(RL&&g>seg){seg=g;loadBest();}}if(trc&&f*20>=trk+1){printf("TR s %.3f n %d R %zu shr %.1f min %d\n",s,na-nst,R.size(),trS/max(1l,trN),trM);trS=trN=0;trM=1<<30;trk++;}s=flatS>0?hi*pow(lo/hi,f):f<.9?hi*pow(lo/hi,f/.9):lo*pow(.03/lo,(f-.9)*10);tl=t;
+      while(rb>0&&trb<rb*(now()-t0)){double a=now();static long lastRba=nrba;static int CLP=getenv("VSA_CL")?atoi(getenv("VSA_CL")):0;static int PG=getenv("VSA_PG")?atoi(getenv("VSA_PG")):1;if(PG&&f>=.8)purge();for(int q=0;q<4;q++){if(CLP&&(int)rng(100)<CLP){double t1=now();recluster();clT+=now()-t1;}else reroute();flushOld(1l<<60);lastS=-1;}if(CASC&&nrba!=lastRba){removable();cascadePass();lastRba=nrba;}{static const bool det=getenv("VSA_DET")!=0;trb+=det?1e-3:now()-a;}}}
     if(rng.u()*(s+R.size())<s){if(na>=MV-16||pt.cand.empty())goto rem;u64 w;if(!PL.empty()&&rng.u()<px){w=PL[rng(PL.size())];if(look(w)>=0||pt.count(w)<1)continue;nx++;}else w=pt.cand[rng(pt.cand.size())];if(w>L||look(w)>=0)continue;
       int q=virtualAdd(w);bool same=R.size()<=RV.size()+1; // nothing but w became droppable: the next event undoes it with prob 1/(s+|R|)
       if(same)for(int u:R)if(u!=q&&find(RV.begin(),RV.end(),u)==RV.end()){same=false;break;}
@@ -351,7 +392,7 @@ int main(int c,char**v){double secs=atof(v[1]);rng.s=hh(atoll(v[2])+1)|1;for(int
       if(tst&&++nt%50==0){vector<int> r=R;static BS M[MV];memcpy(M,N,sizeof N);removable();sort(r.begin(),r.end());vector<int> r2=R;sort(r2.begin(),r2.end());if(r!=r2)bad1++;for(int i=0;i<na;i++)if(memcmp(&M[act[i]],&N[act[i]],sizeof(BS)))bad2++;}}
     else{rem:if(R.empty())continue;int u=R[rng(R.size())];remV(u);nrem++;if(u==lastS){memcpy(N,N0,sizeof N);R=R0;}else removable();lastS=-1;check();}}
   if(tst){flushOld(1l<<60);Pairs q=pt;q.init();while(q.t.size()<pt.t.size())q.grow();for(int i=0;i<na;i++)for(int j=i;j<na;j++)rels(val[act[i]],val[act[j]],[&](u64 z){q.inc(z);});long bad=q.used!=pt.used||q.cand.size()!=pt.cand.size();for(auto&e:q.t)if(e.k&&pt.count(e.k)!=e.c)bad++;printf("TABLE bad %ld ",bad);}if(tst)printf("INC tests %ld badR %ld badN %ld\n",nt/50,bad1,bad2);
-  while(!R.empty()){remV(R[rng(R.size())]);removable();check();}
+  while(!R.empty()){remV(R[rng(R.size())]);removable();check();}if(CASC){for(int g=0;g<64;g++)if(!cascadePass())break;removable();while(!R.empty()){remV(R[rng(R.size())]);removable();check();}}
   if(getenv("VSA_STAGE")&&!sVals.empty()){printf("S %s %d",id.c_str(),sBest);for(u64 x:sVals)printf(" %llu",(unsigned long long)x);printf("\n");}
   if(getenv("VSA_DG")){printf("DC cluster calls %ld found %ld tried %ld secs %.1f |",cl[0],cl[1],cl[2],clT);for(int i=2;i<11;i++)printf(" %d:%ld/%ld/%ld",i,clK[i],clA[i],clS[i]);printf("\n");printf("DG k calls");for(int i=0;i<16;i++)printf(" %d:%ld",i,dK[i]);printf("\nDG near-miss hits by k (n=2..6)");for(int i=2;i<14;i++)printf(" %d:%ld/%ld/%ld/%ld/%ld",i,dH[i][2],dH[i][3],dH[i][4],dH[i][5],dH[i][6]);printf("\nDG tried/failed by n");for(int i=1;i<7;i++)printf(" %d:%ld/%ld",i,dT[i],dF[i]);printf("\nDG saved by k");for(int i=0;i<16;i++)printf(" %d:%ld",i,dRB[i]);printf("\n");}
-  if(getenv("VSA_DG"))printf("DL loads %ld best %d\n",nload,bBest);printf("E %s start %d end %d best %d | shr %ld min %d ev %ld skip %ld add %ld rem %ld rb %ld hit %ld acc %ld cand %zu m %ld/%ld/%ld/%ld/%ld/%ld px %ld nm %ld\n",id.c_str(),start,na-nst,best,nshr,shrMin,ev,nskip,nadd,nrem,nrb,nrbh,nrba,pt.cand.size(),hk[1],hk[2],hk[3],hk[4],hk[5],hk[6],nx,nnm);}
+  if(getenv("VSA_DG"))printf("DL loads %ld best %d\n",nload,bBest);printf("E %s start %d end %d best %d | shr %ld min %d ev %ld skip %ld add %ld rem %ld rb %ld hit %ld acc %ld cand %zu m %ld/%ld/%ld/%ld/%ld/%ld px %ld nm %ld cs %ld/%ld/%ld/%ld/%ld\n",id.c_str(),start,na-nst,best,nshr,shrMin,ev,nskip,nadd,nrem,nrb,nrbh,nrba,pt.cand.size(),hk[1],hk[2],hk[3],hk[4],hk[5],hk[6],nx,nnm,csCall,csAtt,csSucc,csRemTot,csRemMax);}
