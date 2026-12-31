@@ -482,7 +482,7 @@ class Engine:
                str(self.best_n), '10']
         if ctx['donors']:
             cmd.append(f"{ctx['px']:.3f}")
-        env = {**os.environ, 'VSA_STAGE': '1', 'VSA_CL': '18', 'VSA_CY': '2', 'VSA_CASC': '1'}
+        env = {**os.environ, 'VSA_STAGE': '1', 'VSA_CL': '18', 'VSA_CY': '2', 'VSA_CASC': '1' 'VSA_HB': '3',}
         log(f"{self.pz.pid} round {self.st['rounds']} {ctx['tag']} secs={secs:.0f} start={ctx['start_len']} "
             f"best={self.best_n} donors={len(ctx['donors'])} px={ctx['px']:.2f}")
         try:

@@ -141,6 +141,10 @@ static void shrink(){ // drop everything droppable on the current state in rando
   shrMin=min(shrMin,na-nst);if(na-nst<=bBest){if(na-nst<bBest)bCnt=0;bBest=na-nst;if(rng(++bCnt)==0){bVals.clear();for(int i=0;i<na;i++)if(!isS[act[i]])bVals.push_back(val[act[i]]);}}trS+=na-nst;trN++;trM=min(trM,na-nst);if(curF>=.5&&na-nst<sBest){sBest=na-nst;sVals.clear();for(int i=0;i<na;i++)if(!isS[act[i]])sVals.push_back(val[act[i]]);}check();
   for(size_t i=gone.size();i-->0;)addV(gone[i]);memcpy(N,NS,sizeof N);R=RS;memcpy(tab,tb,sizeof tab);noTab=false;} // slots are reused last-in first-out, so N and R stay valid
 struct Hit{u64 v[7];int n;};static long hk[8];
+// ---- M2 hub/factor move: one shared base h serves several targets as t = q*h +- r.
+static inline u64 gcd64(u64 a,u64 b){if(!a)return b;if(!b)return a;int s=__builtin_ctzll(a|b);a>>=__builtin_ctzll(a);
+  do{b>>=__builtin_ctzll(b);if(a>b)swap(a,b);b-=a;}while(b);return a<<s;}
+static vector<u64> HP;static u64 hubH=0;static long hb[8]={},hbS[16]={};static double hbT=0;
 // ---- near-miss products: x = P +- r with P = A*B, A and B pair results (or P = w op v), r small and cheap to build.
 // The idea of searching products of two pair results by closeness follows fleongg's published notes; this code is our own.
 static vector<u64> SL;static vector<u64> BF(1<<14);static int slAge=1<<30,NM=300;static long nnm=0;static double mulT=1; // SL = sorted pair results (may be a few moves old), BF = bit filter of SL
@@ -301,8 +305,35 @@ static void plans(u64 x,int k,u64 ban,vector<Hit>&hits){ // plans for x with at 
   hits.clear();if(k<1)return;loadK();static vector<u64> Y;Y.clear();for(int i=0;i<na;i++)rels(x,val[act[i]],[&](u64 z){if(z!=x&&z!=ban)Y.push_back(z);});
   for(u64 z:Y)if(inP(z)&&look(z)<0&&hits.size()<12)hits.push_back(Hit{{z},1});
   if(hits.empty()&&k>=2){if(k==2||rng(3)==0)pairScan(x,x,Hit{{},0},hits,12,k>=3);if(!Y.empty())twoStep(x,Y,hits,hits.size()+12);nearMiss(x,min(k,6),hits);}
-  size_t o=0;for(auto&h:hits){int m=0;bool bad=false;for(int q=0;q<h.n;q++){u64 w=h.v[q];if(w==ban||w==x||!w||w>L){bad=true;break;}bool dup=look(w)>=0;for(int z=0;z<m;z++)dup|=h.v[z]==w;if(!dup)h.v[m++]=w;}h.n=m;if(!bad&&m<=k)hits[o++]=h;}hits.resize(o);
-  for(size_t i=hits.size();i>1;i--)swap(hits[i-1],hits[rng(i)]);stable_sort(hits.begin(),hits.end(),[](const Hit&a,const Hit&b){return a.n<b.n;});}
+  size_t hub0=hits.size();
+  if(hubH&&x!=hubH&&look(hubH)>=0){u64 hh_=hubH;
+    for(int s=0;s<2;s++){u64 q=x/hh_+s;if(q<1)continue;u128 pp=(u128)q*hh_;if(pp>L)continue;u64 P=(u64)pp;
+      u64 r;
+      if(s==0){if(P>x)continue;r=x-P;}
+      else{r=P>x?P-x:0;if(!r)continue;}
+      Hit H{{},0};bool okq=true;
+      if(q>1&&q!=hh_){
+        if(look(q)>=0){}
+        else if(inP(q)){H.v[H.n++]=q;}
+        else{u64 w=viaTwo(q,x);if(w){H.v[H.n++]=w;H.v[H.n++]=q;}else okq=false;}}
+      if(!okq)continue;
+      if(r){
+        if(look(P)<0&&P!=x)H.v[H.n++]=P;
+        if(look(r)>=0){}
+        else if(inP(r)){H.v[H.n++]=r;}
+        else{u64 w=viaTwo(r,x);if(w){H.v[H.n++]=w;H.v[H.n++]=r;}else continue;}}
+      if(H.n>=1&&H.n<=6)hits.push_back(H);}}
+  
+  size_t o=0;vector<char> hubf(hits.size(),0);for(size_t hi=hub0;hi<hits.size();hi++)hubf[hi]=1;
+  vector<Hit> hv;vector<char> hf2;
+  for(size_t hi=0;hi<hits.size();hi++){Hit h=hits[hi];int m=0;bool bad=false;for(int q=0;q<h.n;q++){u64 w=h.v[q];if(w==ban||w==x||!w||w>L){bad=true;break;}bool dup=look(w)>=0;for(int z=0;z<m;z++)dup|=h.v[z]==w;if(!dup)h.v[m++]=w;}h.n=m;if(!bad&&m<=k){hv.push_back(h);hf2.push_back(hubf[hi]);}}
+  
+  // re-shuffle keeping flags aligned: simplest correct — build index array, shuffle, then split hub-first
+  {vector<int> idx(hv.size());for(size_t i=0;i<hv.size();i++)idx[i]=(int)i;
+   for(size_t i=idx.size();i>1;i--)swap(idx[i-1],idx[rng(i)]);
+   hits.clear();
+   for(int pass=0;pass<2;pass++)for(size_t i=0;i<idx.size();i++){if((int)hf2[idx[i]]==(pass==0?1:0))hits.push_back(hv[idx[i]]);}
+   stable_sort(hits.begin(),hits.end(),[](const Hit&a,const Hit&b){return a.n<b.n;});}}
 static long cl[8],clK[16],clA[16],clS[16];static double clT=0;static vector<u64> need,added;static int clTry=getenv("VSA_CT")?atoi(getenv("VSA_CT")):3;
 static bool solve(int lev,int bud,u64 ban,int&left){
   size_t mark=added.size();auto undo=[&](size_t m){while(added.size()>m){remV(look(added.back()));added.pop_back();}};
@@ -314,6 +345,139 @@ static bool solve(int lev,int bud,u64 ban,int&left){
   int tries=lev?1:clTry;for(size_t j=0;j<hits.size()&&(int)j<tries;j++){Hit&h=hits[j];int c=0;for(int q=0;q<h.n;q++){bool t=isN(h.v[q]);addV(h.v[q],false,t);added.push_back(h.v[q]);c+=!t;}addV(x,false,true);added.push_back(x);
     if(closure()==na&&solve(lev+1,bud-c,ban,left))return true;undo(base);}
   undo(mark);return false;}
+static void buildHubPool(){
+  static int tl[MV];int nt=0;for(int i=0;i<na;i++)if(isT[act[i]]&&!isS[act[i]])tl[nt++]=act[i];
+  if(nt<2){HP.clear();return;}
+  vector<u64> O={0};
+  for(int i=0;i<na;i++)if(isS[act[i]])O.push_back(val[act[i]]);
+  {vector<u64> sm;for(int i=0;i<na;i++)if(!isT[act[i]])sm.push_back(val[act[i]]);sort(sm.begin(),sm.end());
+   for(size_t i=0;i<sm.size()&&i<24;i++)O.push_back(sm[i]);}
+  for(u64 c=1;c<=8;c++)O.push_back(c);
+  sort(O.begin(),O.end());O.erase(unique(O.begin(),O.end()),O.end());
+  vector<vector<u64>> AA(nt);
+  for(int i=0;i<nt;i++){u64 t=val[tl[i]];for(u64 a:O){if(a<t)AA[i].push_back(t-a);if(a&&t<=L-a)AA[i].push_back(t+a);}}
+  vector<pair<u64,int> > cnt;
+  long budget=2000000; // gcd operations cap per build
+  for(int i=0;i<nt&&budget>0;i++)for(int j=i+1;j<nt&&budget>0;j++){
+    for(size_t ai=0;ai<AA[i].size();ai++)for(size_t bi=0;bi<AA[j].size();bi++){if(!--budget)break;u64 g=gcd64(AA[i][ai],AA[j][bi]);
+      if(g>=4096){cnt.push_back(make_pair(g,1));
+        static const u64 PR[]={2,3,5,7,11,13,17,19,23,29,31,37};
+        for(int pi=0;pi<12;pi++){u64 p=PR[pi];if(g%p==0&&g/p>=4096)cnt.push_back(make_pair(g/p,1));}}}}
+  sort(cnt.begin(),cnt.end());
+  // merge counts, keep the most repeated hubs
+  vector<pair<int,u64> > ranked;
+  for(size_t i=0;i<cnt.size();){size_t j=i;int c=0;u64 g=cnt[i].first;while(j<cnt.size()&&cnt[j].first==g){c++;j++;}
+    ranked.push_back(make_pair(c,g));i=j;}
+  sort(ranked.begin(),ranked.end());
+  HP.clear();
+  for(size_t i=ranked.size();i-->0&&HP.size()<4096;)HP.push_back(ranked[i].second);
+}
+// cheap value cost for the scan phase; exact recompute decides later
+static inline int cvCheap(u64 v){
+  if(!v||look(v)>=0)return 0;
+  if(inP(v))return 1;
+  return 3;
+}
+static int tcostH(u64 t,u64 h){ // min new values to build t as q*h +- r (cheap estimate)
+  int best=99;
+  for(int s=0;s<2;s++){u64 q=t/h+s;if(q<1)continue;u128 p=(u128)q*h;if(p>L)continue;u64 P=(u64)p;
+    u64 r;
+    if(s==0){if(P>t)continue;r=t-P;}
+    else{r=P>t?P-t:0;if(!r)continue;}
+    int c=(q==1||q==h)?0:cvCheap(q);if(c>=99)continue;
+    if(r){c+=(look(P)>=0?0:1);int cr=cvCheap(r);if(cr>=99)continue;c+=cr;}
+    if(c<best)best=c;}
+  return best;}
+static int hubPlanExact(u64 h,vector<u64>&plan); // fwd
+static void hubMove(){
+  hb[0]++;if(na>MV-48)return;
+  flushOld(1l<<60);buildSL();loadK();
+  static int tl[MV];int nt=0;static int priv[MV];
+  {BS o1,o2,tm;memset(&o1,0,sizeof o1);memset(&o2,0,sizeof o2);memset(&tm,0,sizeof tm);
+   for(int i=0;i<na;i++)if(isT[act[i]]&&!isS[act[i]]){int v=act[i];tl[nt++]=v;tm.w[v>>6]|=1ull<<(v&63);}
+   for(int i=0;i<nt;i++){const u64*nw=N[tl[i]].w;for(int k=0;k<W;k++){o2.w[k]|=o1.w[k]&nw[k];o1.w[k]|=nw[k];}}
+   for(int i=0;i<nt;i++){int c=0;for(int k=0;k<W;k++)c+=__builtin_popcountll(N[tl[i]].w[k]&o1.w[k]&~o2.w[k]&~tm.w[k]);priv[i]=c;}}
+  if(nt<2)return;
+  static u64 cand[96];
+  int nc=0;
+  if(!HP.empty())for(int t=0;t<48;t++){u64 h=HP[rng(HP.size())];if(h<2)continue;bool dup=false;for(int q=0;q<nc;q++)dup|=cand[q]==h;if(!dup)cand[nc++]=h;}
+  {int lo=0;while(lo<kn&&kv[lo]<256)lo++;if(lo<kn)for(int t=0;t<16;t++){u64 h=kv[lo+rng(kn-lo)];if(h<2)continue;bool dup=false;for(int q=0;q<nc;q++)dup|=cand[q]==h;if(!dup)cand[nc++]=h;}}
+  if(!SL.empty())for(int t=0;t<16;t++){u64 h=SL[rng(SL.size())];if(h<2)continue;bool dup=false;for(int q=0;q<nc;q++)dup|=cand[q]==h;if(!dup)cand[nc++]=h;}
+  if(!nc)return;
+  long bestSc=-1;u64 bestH=0;static int bestS[8];int bestN=0;
+  for(int c=0;c<nc;c++){u64 h=cand[c];if(h<2||h>L)continue;
+    int hs=look(h);if(hs>=0&&isT[hs])continue;
+    int ch=cvCheap(h);if(ch>2)ch=2;
+    int ns=0;long tot=0;static int tsav[8];
+    for(int i=0;i<nt;i++){u64 t=val[tl[i]];if(t==h)continue;
+      int tc=tcostH(t,h);if(tc>=99)continue;
+      int gain=priv[i]-tc;
+      if(gain>0&&ns<8){tsav[ns++]=tl[i];tot+=gain;}}
+    if(ns<2)continue;
+    long sc=tot-ch;
+    if(sc<0)continue;
+    if(sc>bestSc||(sc==bestSc&&rng(2)==0)){bestSc=sc;bestH=h;bestN=ns;for(int z=0;z<ns;z++)bestS[z]=tsav[z];}}
+  if(!bestH||bestN<2)return;
+  hb[1]++;
+  u64 h=bestH;
+  static bool spare[MV],prot[MV];
+  for(int i=0;i<na;i++){spare[act[i]]=false;prot[act[i]]=false;}
+  for(size_t ri=0;ri<R.size();ri++)spare[R[ri]]=true;
+  {int s=look(h);if(s>=0)prot[s]=true;}
+  for(int z=0;z<bestN;z++){u64 t=val[bestS[z]];
+    for(int s=0;s<2;s++){u64 q=t/h+s;if(q<1)continue;u128 pp=(u128)q*h;if(pp>L)continue;u64 P=(u64)pp;
+      u64 r;
+      if(s==0){if(P>t)continue;r=t-P;}
+      else{r=P>t?P-t:0;if(!r)continue;}
+      int a=look(q);if(a>=0)prot[a]=true;
+      if(r){int b=look(r);if(b>=0)prot[b]=true;}}}
+  static vector<pair<u64,bool> > rm;rm.clear();need.clear();added.clear();int K=0;
+  for(int z=0;z<bestN;z++){int t=bestS[z];rm.push_back(make_pair(val[t],true));need.push_back(val[t]);remV(t);}
+  if(closure()!=na){static vector<int> D;D.clear();for(int i=0;i<na;i++)if(!got[act[i]])D.push_back(act[i]);
+    for(size_t di=0;di<D.size();di++){int u=D[di];rm.push_back(make_pair(val[u],isT[u]));if(isT[u])need.push_back(val[u]);else K+=!spare[u];remV(u);}}
+  for(;;){removable();static vector<int> C;C.clear();
+    for(size_t ri=0;ri<R.size();ri++){int u=R[ri];if(!spare[u]&&!prot[u])C.push_back(u);}
+    if(C.empty()||rm.size()>40)break;int u=C[rng(C.size())];rm.push_back(make_pair(val[u],false));remV(u);K++;}
+  // rollback defined as a macro-like lambda is not trivial pre-C++20 in this codebase; use a helper pattern
+  // (implemented inline below via goto-free repetitive code)
+  vector<u64> hplan;
+  flushOld(1l<<60);buildSL();loadK();
+  int ch=hubPlanExact(h,hplan);
+  bool hIsNeed=false;for(size_t ni=0;ni<need.size();ni++)if(need[ni]==h)hIsNeed=true;
+  bool fail=hIsNeed||ch>=99||K<ch||K>12||(int)need.size()>6;
+  if(!fail){
+    hb[2]++;
+    for(size_t pi=0;pi<hplan.size();pi++){u64 w=hplan[pi];if(look(w)<0){addV(w,false,false);added.push_back(w);}}
+    flushOld(1l<<60);
+    if(closure()!=na)fail=true;
+  }
+  int left=0;bool ok=false;
+  if(!fail){
+    for(size_t i=need.size();i>1;i--)swap(need[i-1],need[rng(i)]);
+    hubH=h;ok=solve(0,K-ch,0,left);hubH=0;
+    if(!ok)fail=true;
+  }
+  if(!fail){
+    removable();
+    bool unused=false;{int s=look(h);if(s>=0)for(size_t ri=0;ri<R.size();ri++)if(R[ri]==s){unused=true;break;}}
+    if(unused&&left==0)fail=true;static int HBN=getenv("VSA_HBN")?atoi(getenv("VSA_HBN")):100;if(!fail&&left==0&&(int)rng(100)>=HBN)fail=true;
+  }
+  if(fail){
+    while(!added.empty()){int s=look(added.back());if(s>=0)remV(s);added.pop_back();}
+    for(size_t i=rm.size();i-->0;)if(look(rm[i].first)<0)addV(rm[i].first,false,rm[i].second);
+    removable();return;
+  }
+  if(left>15)left=15;hb[3]++;hbS[left]++;check();
+}
+static int hubPlanExact(u64 h,vector<u64>&plan){
+  plan.clear();
+  if(look(h)>=0)return 0;
+  if(inP(h)){plan.push_back(h);return 1;}
+  u64 w=viaTwo(h,0);if(w){if(look(w)<0)plan.push_back(w);plan.push_back(h);return 2;}
+  vector<Hit> tmp;plans(h,3,0,tmp);
+  if(tmp.empty())return 99;
+  for(int q=0;q<tmp[0].n;q++)plan.push_back(tmp[0].v[q]);
+  plan.push_back(h);return 1+tmp[0].n;}
 static void recluster(){
   cl[0]++;static int tl[MV];int nt=0,v=-1;static bool spare[MV];for(int i=0;i<na;i++){spare[act[i]]=false;if(isT[act[i]]&&!isS[act[i]])tl[nt++]=act[i];}for(int u:R)spare[u]=true;
   for(int t=0;t<40;t++){int u=act[rng(na)];if(isS[u]||isT[u]||u==oneS||spare[u])continue;int d=0;for(int i=0;i<nt;i++)d+=N[tl[i]].w[u>>6]>>(u&63)&1;if(d<2||d>3)continue;v=u;break;}
@@ -381,9 +545,9 @@ int main(int c,char**v){double secs=atof(v[1]);rng.s=hh(atoll(v[2])+1)|1;for(int
   for(int i=MV-1;i>=0;i--)freeS.push_back(i);pt.init();
   for(u64 s:S)if(look(s)<0)addV(s,true);for(u64 q:V)if(look(q)<0)addV(q,false,find(G.begin(),G.end(),q)!=G.end());
   if(closure()!=na){printf("BAD %s\n",id.c_str());return 1;}int start=na-nst;flushOld(1l<<60);removable();check();static const bool CASC=getenv("VSA_CASC")!=0;if(CASC)cascadePass();
-  if(getenv("VSA_TEST")){for(int i=0;i<12;i++){u64 w=pt.cand[rng(pt.cand.size())];if(w<=L&&look(w)<0)addV(w);}selftest();return 0;}double t0=now(),s=hi,flatS=getenv("VSA_FLAT")?1:0,trb=0,tl=t0;long ev=0,nt=0,bad1=0,bad2=0;bool trc=getenv("VSA_TR")!=0;int trk=0;bool tst=getenv("VSA_INC")!=0;
-  flushOld(1l<<60);for(;;ev++){evc=ev;if(!pend.empty()&&pend[0].second<=ev-AGE)flushOld(ev-AGE);if((s<2||trc)&&R.size()&&((ev&511)==0||(na-nst-(int)R.size()<best&&(ev&15)==0))){shrink();lastS=-1;}if(CASC&&(ev&511)==256){removable();cascadePass();}if((ev&63)==0){double t=now();double f=(t-t0)/secs;if(f>=1)break;curS=s;curF=f;{static int RL=getenv("VSA_RL")?atoi(getenv("VSA_RL")):1,CYC=getenv("VSA_CY")?atoi(getenv("VSA_CY")):1;static int seg=0;int g=f>=.8?CYC:(int)(f/.8*CYC);if(RL&&g>seg){seg=g;loadBest();}}if(trc&&f*20>=trk+1){printf("TR s %.3f n %d R %zu shr %.1f min %d\n",s,na-nst,R.size(),trS/max(1l,trN),trM);trS=trN=0;trM=1<<30;trk++;}s=flatS>0?hi*pow(lo/hi,f):f<.9?hi*pow(lo/hi,f/.9):lo*pow(.03/lo,(f-.9)*10);tl=t;
-      while(rb>0&&trb<rb*(now()-t0)){double a=now();static long lastRba=nrba;static int CLP=getenv("VSA_CL")?atoi(getenv("VSA_CL")):0;static int PG=getenv("VSA_PG")?atoi(getenv("VSA_PG")):1;if(PG&&f>=.8)purge();for(int q=0;q<4;q++){if(CLP&&(int)rng(100)<CLP){double t1=now();recluster();clT+=now()-t1;}else reroute();flushOld(1l<<60);lastS=-1;}if(CASC&&nrba!=lastRba){removable();cascadePass();lastRba=nrba;}{static const bool det=getenv("VSA_DET")!=0;trb+=det?1e-3:now()-a;}}}
+  if(getenv("VSA_HB")&&atoi(getenv("VSA_HB")))buildHubPool();if(getenv("VSA_TEST")){for(int i=0;i<12;i++){u64 w=pt.cand[rng(pt.cand.size())];if(w<=L&&look(w)<0)addV(w);}selftest();return 0;}double t0=now(),s=hi,flatS=getenv("VSA_FLAT")?1:0,trb=0,tl=t0;long ev=0,nt=0,bad1=0,bad2=0;bool trc=getenv("VSA_TR")!=0;int trk=0;bool tst=getenv("VSA_INC")!=0;
+  flushOld(1l<<60);for(;;ev++){evc=ev;if(!pend.empty()&&pend[0].second<=ev-AGE)flushOld(ev-AGE);if((s<2||trc)&&R.size()&&((ev&511)==0||(na-nst-(int)R.size()<best&&(ev&15)==0))){shrink();lastS=-1;}if(CASC&&(ev&511)==256){removable();cascadePass();}if((ev&63)==0){double t=now();double f=(t-t0)/secs;if(f>=1)break;curS=s;curF=f;{static int RL=getenv("VSA_RL")?atoi(getenv("VSA_RL")):1,CYC=getenv("VSA_CY")?atoi(getenv("VSA_CY")):1;static int seg=0;int g=f>=.8?CYC:(int)(f/.8*CYC);if(RL&&g>seg){seg=g;loadBest();if(getenv("VSA_HB")&&atoi(getenv("VSA_HB")))buildHubPool();static int HBB=getenv("VSA_HBB")?atoi(getenv("VSA_HBB")):8;static int HBP2=getenv("VSA_HB")?atoi(getenv("VSA_HB")):0;if(HBP2)for(int z=0;z<HBB;z++)hubMove();}}if(trc&&f*20>=trk+1){printf("TR s %.3f n %d R %zu shr %.1f min %d\n",s,na-nst,R.size(),trS/max(1l,trN),trM);trS=trN=0;trM=1<<30;trk++;}s=flatS>0?hi*pow(lo/hi,f):f<.9?hi*pow(lo/hi,f/.9):lo*pow(.03/lo,(f-.9)*10);tl=t;
+      while(rb>0&&trb<rb*(now()-t0)){double a=now();static long lastRba=nrba;static int CLP=getenv("VSA_CL")?atoi(getenv("VSA_CL")):0;static int PG=getenv("VSA_PG")?atoi(getenv("VSA_PG")):1;if(PG&&f>=.8)purge();for(int q=0;q<4;q++){static int HBP=getenv("VSA_HB")?atoi(getenv("VSA_HB")):0;if(HBP&&f>=.05&&f<.9&&(int)rng(100)<HBP){double t1=now();hubMove();hbT+=now()-t1;}else if(CLP&&(int)rng(100)<CLP){double t1=now();recluster();clT+=now()-t1;}else reroute();flushOld(1l<<60);lastS=-1;}if(CASC&&nrba!=lastRba){removable();cascadePass();lastRba=nrba;}{static const bool det=getenv("VSA_DET")!=0;trb+=det?1e-3:now()-a;}}}
     if(rng.u()*(s+R.size())<s){if(na>=MV-16||pt.cand.empty())goto rem;u64 w;if(!PL.empty()&&rng.u()<px){w=PL[rng(PL.size())];if(look(w)>=0||pt.count(w)<1)continue;nx++;}else w=pt.cand[rng(pt.cand.size())];if(w>L||look(w)>=0)continue;
       int q=virtualAdd(w);bool same=R.size()<=RV.size()+1; // nothing but w became droppable: the next event undoes it with prob 1/(s+|R|)
       if(same)for(int u:R)if(u!=q&&find(RV.begin(),RV.end(),u)==RV.end()){same=false;break;}
@@ -395,4 +559,4 @@ int main(int c,char**v){double secs=atof(v[1]);rng.s=hh(atoll(v[2])+1)|1;for(int
   while(!R.empty()){remV(R[rng(R.size())]);removable();check();}if(CASC){for(int g=0;g<64;g++)if(!cascadePass())break;removable();while(!R.empty()){remV(R[rng(R.size())]);removable();check();}}
   if(getenv("VSA_STAGE")&&!sVals.empty()){printf("S %s %d",id.c_str(),sBest);for(u64 x:sVals)printf(" %llu",(unsigned long long)x);printf("\n");}
   if(getenv("VSA_DG")){printf("DC cluster calls %ld found %ld tried %ld secs %.1f |",cl[0],cl[1],cl[2],clT);for(int i=2;i<11;i++)printf(" %d:%ld/%ld/%ld",i,clK[i],clA[i],clS[i]);printf("\n");printf("DG k calls");for(int i=0;i<16;i++)printf(" %d:%ld",i,dK[i]);printf("\nDG near-miss hits by k (n=2..6)");for(int i=2;i<14;i++)printf(" %d:%ld/%ld/%ld/%ld/%ld",i,dH[i][2],dH[i][3],dH[i][4],dH[i][5],dH[i][6]);printf("\nDG tried/failed by n");for(int i=1;i<7;i++)printf(" %d:%ld/%ld",i,dT[i],dF[i]);printf("\nDG saved by k");for(int i=0;i<16;i++)printf(" %d:%ld",i,dRB[i]);printf("\n");}
-  if(getenv("VSA_DG"))printf("DL loads %ld best %d\n",nload,bBest);printf("E %s start %d end %d best %d | shr %ld min %d ev %ld skip %ld add %ld rem %ld rb %ld hit %ld acc %ld cand %zu m %ld/%ld/%ld/%ld/%ld/%ld px %ld nm %ld cs %ld/%ld/%ld/%ld/%ld\n",id.c_str(),start,na-nst,best,nshr,shrMin,ev,nskip,nadd,nrem,nrb,nrbh,nrba,pt.cand.size(),hk[1],hk[2],hk[3],hk[4],hk[5],hk[6],nx,nnm,csCall,csAtt,csSucc,csRemTot,csRemMax);}
+  if(getenv("VSA_DG"))printf("DH hub calls %ld cand %ld tried %ld acc %ld secs %.1f |",hb[0],hb[1],hb[2],hb[3],hbT);for(int i=0;i<8;i++)printf(" %d:%ld",i,hbS[i]);printf("\n");printf("DL loads %ld best %d\n",nload,bBest);printf("E %s start %d end %d best %d | shr %ld min %d ev %ld skip %ld add %ld rem %ld rb %ld hit %ld acc %ld cand %zu m %ld/%ld/%ld/%ld/%ld/%ld px %ld nm %ld cs %ld/%ld/%ld/%ld/%ld\n",id.c_str(),start,na-nst,best,nshr,shrMin,ev,nskip,nadd,nrem,nrb,nrbh,nrba,pt.cand.size(),hk[1],hk[2],hk[3],hk[4],hk[5],hk[6],nx,nnm,csCall,csAtt,csSucc,csRemTot,csRemMax);}

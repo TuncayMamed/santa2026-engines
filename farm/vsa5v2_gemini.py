@@ -231,7 +231,7 @@ class Orchestrator:
     def run(self):
         durations = self.schedule_durations()
         round_idx = 0
-        env = {**os.environ, 'VSA_STAGE': '1', 'VSA_CL': '18', 'VSA_CY': '2', 'VSA_CASC': '1'}
+        env = {**os.environ, 'VSA_STAGE': '1', 'VSA_CL': '18', 'VSA_CY': '2', 'VSA_CASC': '1' 'VSA_HB': '3',}
 
         temp_grid = [
             ('1.2', '0.05', '0.60', 0.12),
