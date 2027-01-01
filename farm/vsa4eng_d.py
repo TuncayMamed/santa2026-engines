@@ -75,7 +75,7 @@ def main():
             tk.extend([len(donors), *donors])
         return ' '.join(map(str, tk)) + '\n'
     inp = build_inp(uvals)
-    env = {**os.environ, 'VSA_STAGE': '1', 'VSA_CL': '18', 'VSA_CY': '2', 'VSA_CASC': '1' 'VSA_HB': '3',}
+    env = {**os.environ, 'VSA_STAGE': '1', 'VSA_CL': '18', 'VSA_CY': '2', 'VSA_CASC': '1', 'VSA_HB': '3',}
 
     best_n = Lb
     best_prog = prog
